@@ -27,6 +27,8 @@ export interface Contract {
   partyB_Email?: string; // Captured email for sending invitations
   partyB_ClerkId?: string; // Authenticated Clerk ID of Party B
   ownerId: string;       // Clerk ID of the contract owner
+  ownerRequestedTermination?: boolean;
+  partyBRequestedTermination?: boolean;
   ownerEmail?: string;    // Email of the contract owner (fetched from Clerk/User DB)
 
   // Populated by API in some views
