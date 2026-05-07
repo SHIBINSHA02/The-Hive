@@ -78,27 +78,7 @@ Contract Lifecycle Team
           )}
         </div>
 
-        <div className="mt-6 flex flex-col space-y-2">
-          <button
-            onClick={() => onAction && onAction(contract)}
-            className="w-full bg-slate-900 text-white py-2.5 rounded-xl font-medium hover:bg-slate-800 transition-colors flex items-center justify-center"
-          >
-            <Lucide.Send className="w-4 h-4 mr-2" />
-            Send Manual Reminder
-          </button>
 
-          <button
-            onClick={handleAiDraft}
-            disabled={isDrafting}
-            className="w-full bg-indigo-50 text-indigo-700 py-2.5 rounded-xl font-medium hover:bg-indigo-100 transition-colors flex items-center justify-center disabled:opacity-50"
-          >
-            {isDrafting
-              ? <Lucide.Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              : <Lucide.Sparkles className="w-4 h-4 mr-2" />
-            }
-            {isDrafting ? "Drafting..." : "Draft (Temporary)"}
-          </button>
-        </div>
       </div>
 
       {showAiDraft && (

@@ -64,17 +64,10 @@ export default function LifecyclePage() {
               <input type="text" placeholder="Search contracts..." className="bg-white border border-slate-200 px-4 py-3 rounded-2xl w-80 pl-12 focus:ring-2 focus:ring-indigo-500" />
               <Lucide.Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             </div>
-            <EmergencyEmailDialog />
           </div>
         </header>
 
-        {/* Dynamic Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <StatCard title="Pipeline Value" value={stats.formattedPipeline} icon={Lucide.DollarSign} trend={{ value: 0, isPositive: true }} />
-          <StatCard title="Active Contracts" value={stats.activeContracts.toString()} icon={Lucide.FileText} trend={{ value: 0, isPositive: true }} />
-          <StatCard title="Urgent Alerts" value={stats.urgentAlerts.toString()} icon={Lucide.AlertTriangle} trend={{ value: 0, isPositive: false }} />
-          <StatCard title="Payments Overdue" value={stats.overduePayments.toString()} icon={Lucide.Clock} trend={{ value: 0, isPositive: false }} />
-        </div>
+        
 
         {/* High Priority */}
         <section className="space-y-6">
@@ -98,11 +91,8 @@ export default function LifecyclePage() {
 
         {/* Tabs + Lists */}
         <div className="bg-white rounded-3xl p-8">
-          <div className="flex space-x-6 border-b border-gray-500 pb-4 overflow-x-auto">
-            <TabItem label="Upcoming Deadlines" active />
-            <TabItem label="Delayed Payments" />
-            <TabItem label="Upcoming Payments" />
-          </div>
+        
+         
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-12 mt-8">
             <div className="xl:col-span-2 space-y-4">
