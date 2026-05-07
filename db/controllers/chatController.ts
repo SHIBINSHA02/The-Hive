@@ -30,24 +30,72 @@ export const handleChatLogic = async (
         }
 
         // -----------------------------
-        // 1. Fetch contract context
+        // 1. Fetch contract context via Vector Search
         // -----------------------------
 
         let docs: any[] = [];
+        const promptEmbedding = await getGeminiEmbedding(prompt);
 
         if (contractId) {
-            // Direct fetch when we know the contract — avoids cross-contract leakage
-            const contract = await Contract.findOne({ 
-                contractId, 
-                $or: accessConditions 
-            }).select("_id contractId contractTitle contractContent summary contractStatus");
-            
-            if (contract) docs = [contract];
+            // User requested: User question is embedded; vector search runs with a filter so only that contract's content is used.
+            if (promptEmbedding.length > 0) {
+                try {
+                    docs = await Contract.aggregate([
+                        {
+                            $vectorSearch: {
+                                index: "hive_index",
+                                path: "embeddings",
+                                queryVector: promptEmbedding,
+                                numCandidates: 100,
+                                limit: 5,
+                                filter: { contractId: contractId }
+                            }
+                        },
+                        { $match: { $or: accessConditions } },
+                        { $project: { _id: 1, contractId: 1, contractTitle: 1, contractContent: 1, summary: 1, contractStatus: 1 } }
+                    ]);
+                } catch (e) {
+                    console.error("Vector search failed (possibly index missing filter field), falling back:", e);
+                }
+            }
+
+            // Fallback if vector search didn't return results
+            if (!docs || docs.length === 0) {
+                const contract = await Contract.findOne({ 
+                    contractId, 
+                    $or: accessConditions 
+                }).select("_id contractId contractTitle contractContent summary contractStatus");
+                
+                if (contract) docs = [contract];
+            }
         } else {
-            // Global search: Fetch all user contracts but exclude huge contractContent to fit context window
-            docs = await Contract.find({
-                $or: accessConditions
-            }).select("_id contractId contractTitle summary contractStatus keypoints");
+            // Global search across multiple contracts using Vector Search
+            if (promptEmbedding.length > 0) {
+                try {
+                    docs = await Contract.aggregate([
+                        {
+                            $vectorSearch: {
+                                index: "hive_index",
+                                path: "embeddings",
+                                queryVector: promptEmbedding,
+                                numCandidates: 100,
+                                limit: 10
+                            }
+                        },
+                        { $match: { $or: accessConditions } },
+                        { $project: { _id: 1, contractId: 1, contractTitle: 1, summary: 1, contractStatus: 1, keypoints: 1 } }
+                    ]);
+                } catch (e) {
+                    console.error("Global vector search failed, falling back:", e);
+                }
+            }
+
+            // Fallback for global search
+            if (!docs || docs.length === 0) {
+                docs = await Contract.find({
+                    $or: accessConditions
+                }).select("_id contractId contractTitle summary contractStatus keypoints");
+            }
         }
 
         console.log("Contract context results:", docs.length);
@@ -105,15 +153,14 @@ ${financeText}
         // -----------------------------
 
         // We explicitly tell Gemini it now has access to ALL contracts if we are in global mode
+        // User requested: "Retrieved contract text is the only context; the model must answer only from it."
         const finalPrompt = `
 You are Hive AI, a professional legal and financial contract assistant.
 
-You MUST answer ONLY using the contract context provided below.
-The context contains one or multiple contracts with their financial details.
-Answer the user's question clearly and concisely. 
-
-If the user asks for a total across all contracts, calculate it based on the data below.
-If the answer is not found, say: "I don't have that information in your contracts."
+CRITICAL INSTRUCTION: You MUST answer ONLY using the exact contract context provided below.
+The retrieved contract text is your ONLY source of truth. You must answer solely from it.
+If the answer is not explicitly found in the context provided below, you MUST say exactly: "I don't have that information in your contracts."
+Do not make assumptions, do not use outside knowledge.
 
 --------------------
 CONTRACT CONTEXT:
@@ -126,7 +173,7 @@ ${prompt}
 ANSWER:
 `;
 
-        // We bypass the older `geminiChat` memory limitations and pass the full explicit prompt
+        // We bypass the older \`geminiChat\` memory limitations and pass the full explicit prompt
         const response = await geminiChat(finalPrompt, "");
 
         return response;

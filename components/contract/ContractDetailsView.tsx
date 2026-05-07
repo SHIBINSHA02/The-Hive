@@ -62,7 +62,7 @@ export default function ContractDetailsView({
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "bot"; text: string }[]>([
-    { role: "bot", text: "Hi! I'm your Hive Assistant. Ask me anything about this contract's clauses, deadlines, or payments." }
+    { role: "bot", text: "Hi! I'm your Hive Assistant. I've analyzed this specific contract. Ask me anything about its clauses, financial terms, or deadlines. I will answer only based on this document." }
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);

@@ -26,7 +26,7 @@ export default function ContractPage() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "bot"; text: string }[]>([
-    { role: "bot", text: "Hi! I'm your Hive Assistant. Ask me anything about your contracts." }
+    { role: "bot", text: "Hi! I'm your Hive Assistant. I can search through all your contracts to answer questions about terms, totals, or deadlines across your entire portfolio." }
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
