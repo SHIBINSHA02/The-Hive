@@ -1,110 +1,155 @@
 // app/(landing)/_components/Features.tsx
-"use client"
-import React from 'react';
-import { FileText, AlertCircle, MessageSquare, Brain } from 'lucide-react';
+// "The honeycomb": six features as hexagon cells (a 3 + 3 offset comb). The
+// selected cell fills with the logo blue and the panel beside it shows the
+// feature with a small drawn scene. It only changes when the visitor picks a
+// cell (click, or arrow keys like any tab list). The panel has a fixed size
+// so switching never shifts the page. Hex borders are two stacked clip-paths —
+// flat, no shadows. Sizes follow the type scale in globals.css.
+"use client";
+
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { features } from "./content";
+import { FeatureScene } from "./FeatureScenes";
+import SectionTitle from "../_site/SectionTitle";
+
+const rows = [features.slice(0, 3), features.slice(3, 6)];
 
 export default function Features() {
+  const [active, setActive] = useState(0);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = features[active];
+  const CurrentIcon = current.icon;
+
+  // Standard tab-list keys: arrows move, Home/End jump; focus follows.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const n = features.length;
+    const next =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? (active + 1) % n
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? (active - 1 + n) % n
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? n - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setActive(next);
+    tabs.current[next]?.focus();
+  };
+
   return (
-    <section id="features" className="py-24 relative bg-slate-50">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
-        <div className="text-center mb-16 max-w-3xl mx-auto">
-          <span className="text-blue-600 font-medium tracking-wider uppercase text-sm mb-4 block">
-            Platform Capabilities
-          </span>
-          <h2 className="text-4xl lg:text-5xl font-semibold text-slate-900 tracking-tight mb-6">
-            Intelligent features for modern contracts
-          </h2>
-          <p className="text-lg text-slate-600">
-            Everything you need to manage, analyze, and generate agreements with unparalleled speed and accuracy.
-          </p>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[320px]">
-          {/* Card 1: AI Precision (Large) */}
-          <div className="md:col-span-2 relative overflow-hidden rounded-4xl bg-white border border-slate-200/60 shadow-sm hover:shadow-xl transition-all duration-500 group p-10 flex flex-col justify-between">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50 rounded-full blur-3xl -z-10 group-hover:bg-blue-100 transition-colors duration-500" />
-            <div>
-              <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-6 shadow-sm border border-blue-100">
-                <FileText className="w-7 h-7" />
+    <section id="features" aria-labelledby="features-title" className="hv-section scroll-mt-18 bg-hv-card">
+      <div className="hv-container">
+        <SectionTitle
+          id="features-title"
+          label="Features"
+          title="Everything a contract needs."
+          rest="Nothing it doesn’t."
+          lead="From the first draft to the renewal notice, every step of an agreement lives in one workspace."
+        />
+
+        <div className="mt-16 grid items-center gap-14 lg:mt-20 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-20">
+          {/* the comb */}
+          <div
+            role="tablist"
+            aria-label="Features"
+            onKeyDown={onKey}
+            className="mx-auto [--g:0.5rem] [--w:5.75rem] sm:[--w:7.5rem] xl:[--w:9rem]"
+          >
+            {rows.map((row, r) => (
+              <div
+                key={r}
+                className="flex gap-(--g)"
+                style={
+                  r === 1
+                    ? ({
+                        marginTop: "calc(var(--w) * -0.2887 + var(--g))",
+                        marginLeft: "calc(var(--w) / 2 + var(--g) / 2)",
+                      } as CSSProperties)
+                    : undefined
+                }
+              >
+                {row.map((f) => {
+                  const i = features.indexOf(f);
+                  const on = i === active;
+                  const Icon = f.icon;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      role="tab"
+                      id={`tab-${f.key}`}
+                      aria-selected={on}
+                      aria-controls="feature-panel"
+                      tabIndex={on ? 0 : -1}
+                      ref={(el) => {
+                        tabs.current[i] = el;
+                      }}
+                      onClick={() => setActive(i)}
+                      className="group relative h-[calc(var(--w)*1.1547)] w-(--w) cursor-pointer outline-none focus-visible:[&>span:first-child]:bg-hv-ink"
+                    >
+                      <span
+                        className={`hv-hex absolute inset-0 transition-colors duration-300 ${
+                          on ? "bg-hv-brand" : "bg-hv-line-strong group-hover:bg-hv-ink"
+                        }`}
+                      />
+                      <span
+                        className={`hv-hex absolute inset-[2px] flex flex-col items-center justify-center gap-2 transition-colors duration-300 ${
+                          on ? "bg-hv-brand text-white" : "bg-hv-card text-hv-sub group-hover:bg-hv-brand-soft group-hover:text-hv-ink"
+                        }`}
+                      >
+                        <Icon className="size-6 sm:size-7" strokeWidth={1.75} />
+                        <span className="text-[0.875rem] font-semibold sm:text-base">{f.short}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <h3 className="text-2xl font-semibold text-slate-900 mb-4">AI-Powered Precision</h3>
-              <p className="text-slate-600 text-lg max-w-md leading-relaxed">
-                Our advanced deep learning models ensure accurate and highly customized contract generation and analysis, tailored to your specific industry needs.
-              </p>
-            </div>
-            {/* Decorative Mockup */}
-            <div className="absolute right-[-40px] bottom-[-40px] w-64 h-48 bg-slate-50 border-t border-l border-slate-200 rounded-tl-3xl shadow-2xl overflow-hidden group-hover:-translate-x-2 group-hover:-translate-y-2 transition-transform duration-500 hidden md:block">
-               <div className="w-full h-8 border-b border-slate-200 bg-slate-100 flex items-center px-4 space-x-2">
-                 <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
-                 <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                 <div className="w-2.5 h-2.5 rounded-full bg-green-400" />
-               </div>
-               <div className="p-4 space-y-3">
-                 <div className="h-2 bg-slate-200 rounded w-3/4 animate-pulse" />
-                 <div className="h-2 bg-slate-200 rounded w-full animate-pulse delay-75" />
-                 <div className="h-2 bg-slate-200 rounded w-5/6 animate-pulse delay-150" />
-                 <div className="h-2 bg-blue-200 rounded w-1/2 animate-pulse delay-300" />
-               </div>
-            </div>
+            ))}
           </div>
 
-          {/* Card 2: Alerts (Small) */}
-          <div className="col-span-1 relative overflow-hidden rounded-4xl bg-slate-900 border border-slate-800 shadow-xl hover:shadow-2xl transition-all duration-500 group p-8 flex flex-col justify-between">
-            <div className="absolute bottom-0 right-0 w-48 h-48 bg-indigo-500/10 rounded-full blur-2xl -z-10 group-hover:bg-indigo-500/20 transition-colors duration-500" />
-            <div>
-              <div className="w-12 h-12 bg-indigo-500/20 text-indigo-400 rounded-2xl flex items-center justify-center mb-6 border border-indigo-500/30">
-                <AlertCircle className="w-6 h-6" />
+          {/* the panel */}
+          <div
+            id="feature-panel"
+            role="tabpanel"
+            aria-labelledby={`tab-${current.key}`}
+            className="grid overflow-hidden rounded-3xl border border-hv-line-strong bg-hv-card md:min-h-[34rem] md:grid-cols-2"
+          >
+            <div key={current.key} className="hv-fade flex min-h-[22rem] flex-col justify-between gap-10 p-8 sm:p-10">
+              <div className="flex items-center justify-between">
+                <span className="hv-hex grid size-14 place-items-center bg-hv-brand text-white">
+                  <CurrentIcon className="size-6" />
+                </span>
+                <span className="hv-eyebrow text-hv-muted">
+                  {String(active + 1).padStart(2, "0")} / {String(features.length).padStart(2, "0")}
+                </span>
               </div>
-              <h3 className="text-xl font-medium text-white mb-3">Timely Alerts</h3>
-              <p className="text-slate-400 leading-relaxed max-w-[90%]">
-                Receive proactive notifications via messages and email to stay on top of contract deadlines.
-              </p>
+              <div>
+                <h3 className="hv-h3 text-hv-ink">{current.name}</h3>
+                <p className="hv-body mt-4 max-w-md text-hv-sub">{current.body}</p>
+              </div>
+              <div className="flex gap-1.5" aria-hidden="true">
+                {features.map((f, i) => (
+                  <span
+                    key={f.key}
+                    className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                      i === active ? "bg-hv-brand" : i < active ? "bg-hv-ink" : "bg-hv-chip"
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-
-          {/* Card 3: Coversational (Small) */}
-          <div className="col-span-1 relative overflow-hidden rounded-4xl bg-white border border-slate-200/60 shadow-sm hover:shadow-xl transition-all duration-500 group p-8 flex flex-col justify-between">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-50 rounded-full blur-2xl -z-10 group-hover:bg-cyan-100 transition-colors duration-500" />
-            <div>
-              <div className="w-12 h-12 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center mb-6 border border-cyan-100">
-                <MessageSquare className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-medium text-slate-900 mb-3">Conversational Insights</h3>
-              <p className="text-slate-600 leading-relaxed max-w-[90%]">
-                Interact with your agreements using vector embeddings for intuitive, natural language queries.
-              </p>
-            </div>
-          </div>
-
-          {/* Card 4: Scalable (Large) */}
-          <div className="md:col-span-2 relative overflow-hidden rounded-4xl bg-blue-600 shadow-lg hover:shadow-indigo-500/20 transition-all duration-500 group p-10 flex flex-col justify-between text-white">
-            <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 mix-blend-overlay pointer-events-none" />
-            <div className="relative z-10 lg:w-2/3">
-              <div className="w-14 h-14 bg-white/10 text-white rounded-2xl flex items-center justify-center mb-6 backdrop-blur-md border border-white/20">
-                <Brain className="w-7 h-7" />
-              </div>
-              <h3 className="text-2xl font-semibold mb-4">Scalable Solutions</h3>
-              <p className="text-blue-100 text-lg leading-relaxed">
-                Efficiently manage multiple contracts simultaneously with our robust, workflow-driven platform designed to grow with your business needs.
-              </p>
-            </div>
-            {/* Decorative Elements */}
-            <div className="absolute right-8 top-1/2 -translate-y-1/2 hidden lg:flex flex-col space-y-4">
-              <div className="w-48 h-12 bg-white/10 backdrop-blur-md rounded-xl border border-white/20 flex items-center px-4 transform translate-x-8 group-hover:translate-x-0 transition-transform duration-500">
-                 <div className="w-3 h-3 rounded-full bg-green-400 mr-3" />
-                 <div className="h-2 w-24 bg-white/40 rounded" />
-              </div>
-              <div className="w-56 h-12 bg-white/10 backdrop-blur-md rounded-xl border border-white/20 flex items-center px-4 transform group-hover:-translate-x-4 transition-transform duration-700 delay-75">
-                 <div className="w-3 h-3 rounded-full bg-blue-400 mr-3" />
-                 <div className="h-2 w-32 bg-white/40 rounded" />
-              </div>
-              <div className="w-40 h-12 bg-white/10 backdrop-blur-md rounded-xl border border-white/20 flex items-center px-4 transform translate-x-12 group-hover:translate-x-4 transition-transform duration-500 delay-150">
-                 <div className="w-3 h-3 rounded-full bg-purple-400 mr-3" />
-                 <div className="h-2 w-16 bg-white/40 rounded" />
+            <div
+              aria-hidden="true"
+              className="flex min-h-[27rem] items-center border-t border-hv-line bg-hv-paper p-5 sm:p-8 md:min-h-0 md:border-l md:border-t-0"
+            >
+              <div key={current.key} className="hv-fade w-full">
+                <FeatureScene id={current.key} />
               </div>
             </div>
           </div>
-
         </div>
       </div>
     </section>

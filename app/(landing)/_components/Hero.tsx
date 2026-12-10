@@ -1,72 +1,70 @@
-"use client"
-import React from "react";
-import { ArrowRight } from "lucide-react";
-import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
+// app/(landing)/_components/Hero.tsx
+// Magazine-cover hero on the theme colour (logo blue, white type): a meta
+// line, a huge edge-to-edge headline anchored to the bottom of the first
+// screen, then a heavy white rule and one row — the lead on the left, the
+// actions on the right. Sizes come from the type scale.
+"use client";
+
+import type { CSSProperties } from "react";
 import Link from "next/link";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
+
+const d = (s: number) => ({ "--d": s }) as CSSProperties;
+
+const primary =
+  "group hv-btn bg-white text-hv-ink hover:bg-hv-ink hover:text-white focus-visible:outline-white";
+const secondary =
+  "group hv-btn border-[1.5px] border-white/70 text-white hover:border-white hover:bg-white hover:text-hv-ink focus-visible:outline-white";
 
 export default function Hero() {
   return (
-    <section className="min-h-[85vh] flex items-center justify-center px-6 mt-24 lg:mt-30">
-      <div className="max-w-5xl w-full text-center lg:text-left">
+    <section aria-label="Introduction" className="bg-hv-brand pt-18 text-white">
+      <div className="hv-container flex min-h-[calc(100svh-4.5rem)] flex-col pb-12 lg:pb-16">
+        <div
+          className="hv-enter hv-small flex items-center justify-between gap-6 border-b border-white/25 py-6 text-white/75"
+          style={d(0)}
+        >
+          <p>Contract intelligence platform</p>
+          <p className="hidden sm:block">Draft · Review · Negotiate · Track</p>
+        </div>
 
-        {/* Tag */}
-        <p className="text-sm text-slate-500 mb-6 tracking-wide">
-          Contract Intelligence Platform
-        </p>
-
-        {/* Heading */}
-        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold text-gray-900 leading-tight tracking-tight mb-6">
-          Smarter Contracts.
+        <h1 className="hv-enter hv-display mt-auto whitespace-nowrap pt-20 text-white" style={d(0.1)}>
+          Smarter
           <br />
-          <span className="text-slate-400">Less Risk.</span>
+          contracts<span className="text-hv-ink">.</span>
         </h1>
 
-        {/* Subtext */}
-        <p className="text-lg text-slate-600 max-w-2xl mb-10">
-          Generate, analyze, and manage agreements with precision.
-          Built for teams that don’t tolerate ambiguity.
-        </p>
+        <div
+          className="hv-enter mt-12 grid gap-10 border-t-2 border-white pt-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-end lg:mt-16"
+          style={d(0.2)}
+        >
+          <p className="hv-lead max-w-2xl text-white/80">
+            Draft agreements with AI, catch risky clauses before you sign, negotiate in one place and never miss a
+            renewal or payment date.
+          </p>
 
-        {/* CTA */}
-        <div className="flex flex-col sm:flex-row gap-4">
-
-          <SignedOut>
-            <SignInButton mode="modal">
-              <button className="px-6 py-3 bg-blue-700 text-white rounded-xl text-base font-medium hover:bg-slate-800 transition flex items-center justify-center">
-                Get Started <ArrowRight className="ml-2 w-4 h-4" />
-              </button>
-            </SignInButton>
-          </SignedOut>
-
-          <SignedIn>
-            <Link
-              href="/dashboard"
-              className="px-6 py-3 bg-blue-700 text-white rounded-xl text-base font-medium hover:bg-blue-800 transition flex items-center justify-center"
-            >
-              Dashboard <ArrowRight className="ml-2 w-4 h-4" />
-            </Link>
-          </SignedIn>
-
-          <a
-            href="#demo"
-            className="px-6 py-3 border border-slate-300 text-slate-700 rounded-xl text-base hover:bg-slate-100 transition text-center"
-          >
-            Watch Demo
-          </a>
-        </div>
-
-        {/* Stats */}
-        <div className="mt-12 flex gap-10 text-left">
-          <div>
-            <p className="text-2xl font-semibold text-slate-900">99%</p>
-            <p className="text-sm text-slate-500">Accuracy</p>
-          </div>
-          <div>
-            <p className="text-2xl font-semibold text-slate-900">10x</p>
-            <p className="text-sm text-slate-500">Faster</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <SignedOut>
+              <SignInButton mode="modal">
+                <button type="button" className={primary}>
+                  Start drafting
+                  <ArrowUpRight className="size-5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                </button>
+              </SignInButton>
+            </SignedOut>
+            <SignedIn>
+              <Link href="/dashboard" className={primary}>
+                Open dashboard
+                <ArrowUpRight className="size-5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              </Link>
+            </SignedIn>
+            <a href="#how-it-works" className={secondary}>
+              How it works
+              <ArrowRight className="size-5 transition-transform group-hover:translate-x-0.5" />
+            </a>
           </div>
         </div>
-
       </div>
     </section>
   );

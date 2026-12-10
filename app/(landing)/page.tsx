@@ -1,24 +1,32 @@
 // app/(landing)/page.tsx
-
-"use client"
-
-import Hero  from "./_components/Hero";
+// The public landing page. Everything sits inside .hive-site (zinc / black / white / logo-blue
+// theme, see globals.css) with the landing fonts, so the dashboard's
+// styles are untouched.
+import SiteNav from "./_site/SiteNav";
+import SiteFooter from "./_site/SiteFooter";
+import { hiveFontVars } from "./_site/fonts";
+import Hero from "./_components/Hero";
+import Ticker from "./_components/Ticker";
 import Features from "./_components/Features";
-import Services from "./_components/Services";
-import Navbar from "@/components/Navbar";
-// import { Testimonials } from "./_components/Testimonials";
-import { Demo } from "./_components/Demo";
+import Lifecycle from "./_components/Lifecycle";
+import AskDemo from "./_components/AskDemo";
+import Steps from "./_components/Steps";
+import ClosingCta from "./_components/ClosingCta";
 
-export default  function HomePage() {
+export default function HomePage() {
   return (
-    <main className="min-h-screen relative overflow-hidden bg-slate-50">
-      <div className="absolute top-0 left-0 w-full h-[500px] bg-slate-100/50 -z-10 pointer-events-none" />
-      <Navbar /> 
-      <Hero />
-      <Features />
-      <Services />
-      {/* <Testimonials /> */}
-      <Demo />
-    </main>
+    <div className={`hive-site relative isolate min-h-screen overflow-x-clip ${hiveFontVars}`}>
+      <SiteNav />
+      <main>
+        <Hero />
+        <Ticker />
+        <Features />
+        <Lifecycle />
+        <AskDemo />
+        <Steps />
+        <ClosingCta />
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

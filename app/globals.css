@@ -142,3 +142,247 @@ body {
 .notification-unread {
   border-color: hsl(221 83% 53%);
 }
+
+
+/* =====================================================================
+   Landing site theme (.hive-site)
+   Zinc neutrals, black, white and the logo blue. Completely flat: no shadows, no blur, no
+   gradients. Surfaces are separated by colour, hairlines and shape.
+   ===================================================================== */
+@theme inline {
+  --color-hv-paper: var(--hv-paper);
+  --color-hv-card: var(--hv-card);
+  --color-hv-chip: var(--hv-chip);
+  --color-hv-ink: var(--hv-ink);
+  --color-hv-ink-2: var(--hv-ink-2);
+  --color-hv-body: var(--hv-body);
+  --color-hv-sub: var(--hv-sub);
+  --color-hv-muted: var(--hv-muted);
+  --color-hv-line: var(--hv-line);
+  --color-hv-line-strong: var(--hv-line-strong);
+  --color-hv-brand: var(--hv-brand);
+  --color-hv-brand-deep: var(--hv-brand-deep);
+  --color-hv-brand-soft: var(--hv-brand-soft);
+  --color-hv-sky: var(--hv-sky);
+  --color-hv-red: var(--hv-red);
+  --color-hv-red-soft: var(--hv-red-soft);
+  --color-hv-green: var(--hv-green);
+  --color-hv-green-soft: var(--hv-green-soft);
+  --color-hv-blue: var(--hv-blue);
+  --color-hv-blue-soft: var(--hv-blue-soft);
+  --font-display: var(--font-hv-display), system-ui, sans-serif;
+  --font-hvmono: var(--font-hv-mono), ui-monospace, monospace;
+}
+
+.hive-site {
+  /* Neutrals: zinc scale. Accent: the logo blue (#014BAC). */
+  --hv-paper: #fafafa;        /* zinc-50 */
+  --hv-card: #ffffff;
+  --hv-chip: #f4f4f5;         /* zinc-100 */
+  --hv-ink: #09090b;          /* zinc-950 */
+  --hv-ink-2: #18181b;        /* zinc-900 */
+  --hv-body: #3f3f46;         /* zinc-700 */
+  --hv-sub: #52525b;          /* zinc-600 */
+  --hv-muted: #a1a1aa;        /* zinc-400 */
+  --hv-line: #e4e4e7;         /* zinc-200 */
+  --hv-line-strong: #d4d4d8;  /* zinc-300 */
+  --hv-brand: #014bac;        /* logo blue */
+  --hv-brand-deep: #003a87;
+  --hv-brand-soft: #e7effa;
+  --hv-sky: #5b9bff;          /* logo blue, lifted for use on black */
+  --hv-red: #d92d20;
+  --hv-red-soft: #fde8e5;
+  --hv-green: #15803d;
+  --hv-green-soft: #e3f3e8;
+  --hv-blue: #2563eb;
+  --hv-blue-soft: #e5edff;
+
+  background-color: var(--hv-paper);
+  color: var(--hv-ink);
+  font-family: var(--font-display);
+}
+
+.hive-site ::selection {
+  background: var(--hv-brand);
+  color: #fff;
+}
+
+@layer components {
+  .hv-btn {
+    display: inline-flex;
+    height: 3.25rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border-radius: 0.875rem;
+    padding-inline: 1.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 180ms, color 180ms, border-color 180ms, transform 180ms;
+  }
+  .hv-btn:active {
+    transform: translateY(1px);
+  }
+  .hv-btn:focus-visible {
+    outline: 2px solid var(--hv-ink);
+    outline-offset: 3px;
+  }
+  .hv-btn-ink {
+    background: var(--hv-ink);
+    color: var(--hv-paper);
+  }
+  .hv-btn-ink:hover {
+    background: var(--hv-brand);
+    color: #fff;
+  }
+  .hv-btn-brand {
+    background: var(--hv-brand);
+    color: #fff;
+  }
+  .hv-btn-brand:hover {
+    background: var(--hv-brand-deep);
+  }
+  .hv-btn-line {
+    background: transparent;
+    color: var(--hv-ink);
+    border: 1.5px solid var(--hv-ink);
+  }
+  .hv-btn-line:hover {
+    background: var(--hv-ink);
+    color: var(--hv-paper);
+  }
+  /* Pointy-top hexagon (the honeycomb cells). */
+  .hv-hex {
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  }
+  /* ---------- Layout system ----------
+     One container width and one vertical rhythm for every section. */
+  .hv-container {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 88rem;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 640px) { .hv-container { padding-inline: 2rem; } }
+  @media (min-width: 1024px) { .hv-container { padding-inline: 3rem; } }
+
+  .hv-section { padding-block: 6rem; }
+  @media (min-width: 1024px) { .hv-section { padding-block: 9rem; } }
+
+  /* ---------- Type scale ----------
+     display > h2 > h3 > lead > body > small. Nothing below 14px. */
+  .hv-display {
+    font-size: clamp(3.5rem, 15.5vw, 15rem);
+    font-weight: 700;
+    line-height: 0.86;
+    letter-spacing: -0.065em;
+  }
+  .hv-h2 {
+    font-size: clamp(2.5rem, 5.2vw, 4.75rem);
+    font-weight: 600;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+  .hv-h3 {
+    font-size: clamp(1.5rem, 2.1vw, 2rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+  }
+  .hv-lead {
+    font-size: clamp(1.125rem, 1.45vw, 1.375rem);
+    line-height: 1.55;
+    letter-spacing: -0.01em;
+  }
+  .hv-body {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+  @media (min-width: 1024px) { .hv-body { font-size: 1.125rem; } }
+  .hv-small {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  .hv-eyebrow {
+    font-family: var(--font-hvmono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* Section label: mono, uppercase, led by a short blue rule. */
+  .hv-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--font-hvmono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--hv-sub);
+  }
+  .hv-label::before {
+    content: "";
+    width: 1.5rem;
+    height: 2px;
+    background: var(--hv-brand);
+  }
+}
+
+/* ---------- Motion (all off under reduced motion) ---------- */
+@keyframes hv-up {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hv-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hv-marquee {
+  to { transform: translateX(-50%); }
+}
+@keyframes hv-bead {
+  from { left: 0%; }
+  to { left: 100%; }
+}
+@keyframes hv-bead-y {
+  from { top: 0%; }
+  to { top: 100%; }
+}
+@keyframes hv-blink {
+  50% { opacity: 0; }
+}
+
+.hv-marquee { overflow: hidden; }
+.hv-marquee-track { display: flex; width: max-content; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hv-enter {
+    animation: hv-up 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    animation-delay: calc(var(--d, 0) * 1s);
+  }
+  .hv-fade { animation: hv-in 0.4s ease-out both; }
+  /* Runs continuously: no pause on hover. */
+  .hv-marquee-track { animation: hv-marquee 38s linear infinite; }
+  .hv-bead { animation: hv-bead 6s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
+  .hv-bead-y { animation: hv-bead-y 6s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
+  .hv-caret { animation: hv-blink 1s steps(1) infinite; }
+  @supports (animation-timeline: view()) {
+    .hv-reveal {
+      animation: hv-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-marquee-track { width: auto; flex-wrap: wrap; justify-content: center; }
+  .hv-marquee-copy { display: none; }
+}
