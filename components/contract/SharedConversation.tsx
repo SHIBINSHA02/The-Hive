@@ -210,7 +210,7 @@ export default function ContractConversationPage() {
     );
 
   return (
-    <div className="w-full lg:px-6 px-0 lg:py-6 py-0 flex flex-col h-[calc(100vh-8rem)] min-h-[400px]">
+    <div className="w-full lg:px-6 px-0 lg:py-6 py-0 flex flex-col h-[calc(100dvh-8rem)] min-h-[400px]">
       <div className="flex items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-3">
           <Link

@@ -170,7 +170,7 @@ export default function ContractDetailsView({
         </div>
       )}
 
-      <div className="relative w-full h-56 rounded-2xl overflow-hidden shadow flex flex-col justify-end group/bg">
+      <div className="relative w-full h-64 sm:h-56 rounded-2xl overflow-hidden shadow flex flex-col justify-end group/bg">
         {data.bgImageUrl ? (
           <Image src={data.bgImageUrl} alt="Background" fill className="object-cover" />
         ) : (
@@ -179,8 +179,8 @@ export default function ContractDetailsView({
 
         {bannerOverlay}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-6 flex items-end justify-between text-white">
-          <div className="flex-1">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 sm:p-6 flex flex-col items-start justify-end gap-3 sm:flex-row sm:items-end sm:justify-between text-white">
+          <div className="w-full min-w-0 flex-1">
             <Link 
                 href="/dashboard/mycontracts"
                 className="flex items-center gap-2 text-sm font-medium text-white/70 hover:text-white transition-colors mb-2"
@@ -188,7 +188,7 @@ export default function ContractDetailsView({
                 <ArrowLeft className="w-4 h-4" />
                 Back to Contracts
             </Link>
-            <h1 className="text-3xl font-bold truncate max-w-[90%]">{data.contractTitle}</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold truncate max-w-full sm:max-w-[90%]">{data.contractTitle}</h1>
             <div className="flex items-center gap-3 mt-2 relative group/logo">
               {data.companyLogoUrl ? (
                 <div className="relative w-[38px] h-[38px] rounded bg-white p-0.5 overflow-hidden">
@@ -200,7 +200,7 @@ export default function ContractDetailsView({
                 </div>
               )}
               {logoOverlay}
-              <span className="text-lg font-medium">{data.companyName}</span>
+              <span className="min-w-0 truncate text-base sm:text-lg font-medium">{data.companyName}</span>
             </div>
           </div>
 
@@ -285,7 +285,7 @@ export default function ContractDetailsView({
             <div className="flex-1 flex flex-col gap-4">
               {isEditing ? (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="text-[10px] text-gray-500 uppercase font-bold mb-1 block">Total Amount</label>
                       <div className="relative">
@@ -349,7 +349,7 @@ export default function ContractDetailsView({
                                 className="w-[90%] bg-transparent border-b border-gray-200 text-xs font-bold outline-none focus:border-blue-500 pb-0.5 transition-colors"
                               />
                             </div>
-                            <div className="grid grid-cols-2 gap-2 mt-1">
+                            <div className="grid grid-cols-1 gap-2 mt-1 sm:grid-cols-2">
                               <div className="flex items-center gap-1.5 bg-white border border-gray-200 px-2 py-1.5 rounded-lg shadow-sm">
                                 <span className="text-[10px] text-gray-400 font-bold">
                                   {activeFinance?.currency === "INR" ? "₹" : activeFinance?.currency === "GBP" ? "£" : activeFinance?.currency === "EUR" ? "€" : "$"}

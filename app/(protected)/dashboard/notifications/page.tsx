@@ -241,7 +241,7 @@ export default function NotificationsPage() {
               {loading ? "" : counts.unread > 0 ? `${counts.unread} unread.` : "all caught up."}
             </span>
           </h1>
-          <button type="button" onClick={markAllRead} disabled={loading || markingAll || counts.unread === 0} className={btnLine}>
+          <button type="button" onClick={markAllRead} disabled={loading || markingAll || counts.unread === 0} className={`${btnLine} w-full sm:w-auto`}>
             <CheckCheck className="size-4" />
             Mark all as read
           </button>
@@ -252,7 +252,7 @@ export default function NotificationsPage() {
           <div
             role="group"
             aria-label="Filter notifications"
-            className="flex gap-1 self-start overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]"
+            className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]"
           >
             {filters.map((f) => {
               const selected = filter === f.key;
@@ -275,7 +275,7 @@ export default function NotificationsPage() {
             })}
           </div>
 
-          <div className="relative lg:w-80">
+          <div className="relative w-full lg:w-80 lg:shrink-0">
             <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-hv-muted" />
             <input
               type="search"
@@ -349,7 +349,7 @@ export default function NotificationsPage() {
         ) : (
           <section aria-label="Notifications" className="overflow-hidden rounded-[1.75rem] bg-hv-card">
             {/* column headings */}
-            <div className={`hidden border-b border-hv-line px-6 py-3.5 text-sm text-hv-muted sm:px-8 ${COLS}`}>
+            <div className={`hidden border-b border-hv-line px-8 py-3.5 text-sm text-hv-muted ${COLS}`}>
               <span>Notification</span>
               <span>Type</span>
               <span>Contract</span>
@@ -361,7 +361,7 @@ export default function NotificationsPage() {
               <div key={g.label} role="group" aria-labelledby={`group-${g.label}`}>
                 <h2
                   id={`group-${g.label}`}
-                  className="flex items-baseline gap-2 border-t border-hv-line bg-hv-paper px-6 py-2.5 text-sm font-medium text-hv-ink first:border-t-0 sm:px-8"
+                  className="flex items-baseline gap-2 border-t border-hv-line bg-hv-paper px-4 py-2.5 text-sm font-medium text-hv-ink first:border-t-0 sm:px-6 lg:px-8"
                 >
                   {g.label}
                   <span className="font-normal tabular-nums text-hv-muted">{groupTotals[g.label]}</span>
@@ -374,7 +374,7 @@ export default function NotificationsPage() {
               </div>
             ))}
             {/* footer: range + pages */}
-            <div className="flex flex-col items-center gap-4 border-t border-hv-line px-6 py-4 sm:flex-row sm:justify-between sm:px-8">
+            <div className="flex flex-col items-center gap-3 border-t border-hv-line px-4 py-4 sm:flex-row sm:justify-between sm:px-6 lg:px-8">
               <p className="text-sm tabular-nums text-hv-sub">
                 Showing <span className="text-hv-ink">{(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, visible.length)}</span> of{" "}
                 <span className="text-hv-ink">{visible.length}</span>
@@ -425,11 +425,11 @@ function Row({ n, onRead }: { n: Notification; onRead: (id: string) => void }) {
 
   return (
     <li
-      className={`group relative flex items-center gap-4 border-t border-hv-line px-6 py-4 transition-colors first:border-t-0 hover:bg-hv-paper has-[a:focus-visible]:bg-hv-paper sm:px-8 ${COLS}`}
+      className={`group relative flex items-center gap-3 border-t border-hv-line px-4 py-4 transition-colors first:border-t-0 hover:bg-hv-paper has-[a:focus-visible]:bg-hv-paper sm:gap-4 sm:px-6 lg:px-8 ${COLS}`}
     >
       {/* notification */}
-      <div className="flex min-w-0 flex-1 items-center gap-4">
-        <span className={`grid size-10 shrink-0 place-items-center rounded-full ${iconTint}`}>
+      <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+        <span className={`grid size-9 shrink-0 place-items-center rounded-full sm:size-10 ${iconTint}`}>
           <Icon className="size-[18px]" />
         </span>
         <div className="min-w-0 flex-1">
@@ -492,7 +492,7 @@ function Row({ n, onRead }: { n: Notification; onRead: (id: string) => void }) {
   );
 }
 
-/** Prev 1 … 4 5 6 … 12 Next */
+/** Prev 1 … 4 5 6 … 12 Next. On phones: ‹ Page 5 of 12 ›, so it always fits on one line. */
 function Pagination({ page, count, onChange }: { page: number; count: number; onChange: (p: number) => void }) {
   const pages: (number | "gap")[] = [];
   for (let p = 1; p <= count; p++) {
@@ -502,17 +502,17 @@ function Pagination({ page, count, onChange }: { page: number; count: number; on
       pages.push("gap");
     }
   }
-  const step = `inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium text-hv-ink transition-colors hover:bg-hv-chip disabled:pointer-events-none disabled:text-hv-muted ${focusRing}`;
+  const step = `inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium text-hv-ink transition-colors hover:bg-hv-chip disabled:pointer-events-none disabled:text-hv-muted sm:px-4 ${focusRing}`;
 
   return (
-    <nav aria-label="Pages" className="flex items-center gap-1">
-      <button type="button" onClick={() => onChange(page - 1)} disabled={page === 1} className={step}>
+    <nav aria-label="Pages" className="flex max-w-full items-center gap-0.5 sm:gap-1">
+      <button type="button" onClick={() => onChange(page - 1)} disabled={page === 1} className={step} aria-label="Previous page">
         <ChevronLeft className="size-4" />
-        Prev
+        <span className="hidden sm:inline">Prev</span>
       </button>
       {pages.map((p, i) =>
         p === "gap" ? (
-          <span key={`gap-${i}`} aria-hidden className="w-6 text-center text-hv-muted">
+          <span key={`gap-${i}`} aria-hidden className="hidden w-6 text-center text-hv-muted sm:block">
             …
           </span>
         ) : (
@@ -522,16 +522,17 @@ function Pagination({ page, count, onChange }: { page: number; count: number; on
             onClick={() => onChange(p)}
             aria-label={`Page ${p}`}
             aria-current={p === page ? "page" : undefined}
-            className={`grid size-10 place-items-center rounded-full text-[15px] tabular-nums transition-colors ${focusRing} ${
-              p === page ? "bg-hv-ink font-medium text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
-            }`}
+            className={`hidden size-10 place-items-center rounded-full text-[15px] tabular-nums transition-colors sm:grid ${focusRing} ${p === page ? "bg-hv-ink font-medium text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"}`}
           >
             {p}
           </button>
         ),
       )}
-      <button type="button" onClick={() => onChange(page + 1)} disabled={page === count} className={step}>
-        Next
+      <span className="px-3 text-[15px] tabular-nums text-hv-sub sm:hidden">
+        Page <span className="text-hv-ink">{page}</span> of {count}
+      </span>
+      <button type="button" onClick={() => onChange(page + 1)} disabled={page === count} className={step} aria-label="Next page">
+        <span className="hidden sm:inline">Next</span>
         <ChevronRight className="size-4" />
       </button>
     </nav>
@@ -564,9 +565,9 @@ function Empty({
 function Skeleton() {
   return (
     <div className="animate-pulse overflow-hidden rounded-[1.75rem] bg-hv-card" aria-busy="true" aria-label="Loading notifications">
-      <div className="h-12 border-b border-hv-line" />
+      <div className="hidden h-12 border-b border-hv-line lg:block" />
       {Array.from({ length: 6 }).map((_, j) => (
-        <div key={j} className="flex items-center gap-4 border-t border-hv-line px-8 py-4 first:border-t-0">
+        <div key={j} className="flex items-center gap-4 border-t border-hv-line px-4 py-4 first:border-t-0 sm:px-6 lg:px-8">
           <div className="size-10 rounded-full bg-hv-chip" />
           <div className="flex-1 space-y-2">
             <div className="h-4 w-1/3 rounded-full bg-hv-chip" />

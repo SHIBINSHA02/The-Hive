@@ -161,7 +161,7 @@ export default function SettingsPage() {
                         aria-checked={selected}
                         disabled={saving === "locale"}
                         onClick={() => save("locale", l.code)}
-                        className={`-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-4 rounded-xl px-3 py-3.5 text-left transition-colors disabled:cursor-wait ${focusRing} ${
+                        className={`-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3 sm:gap-4 rounded-xl px-3 py-3.5 text-left transition-colors disabled:cursor-wait ${focusRing} ${
                           selected ? "bg-hv-brand-soft" : "hover:bg-hv-chip"
                         }`}
                       >
@@ -172,8 +172,8 @@ export default function SettingsPage() {
                         >
                           {selected && <span className="size-2.5 rounded-full bg-hv-brand" />}
                         </span>
-                        <span className="w-40 shrink-0 text-[15px] font-medium text-hv-ink">{l.label}</span>
-                        <span className="flex-1 text-[15px] tabular-nums text-hv-sub">{number}</span>
+                        <span className="w-28 shrink-0 text-[15px] font-medium text-hv-ink sm:w-40">{l.label}</span>
+                        <span className="min-w-0 flex-1 truncate text-[15px] tabular-nums text-hv-sub">{number}</span>
                         <span className="hidden w-32 text-right text-[15px] tabular-nums text-hv-sub sm:block">{date}</span>
                       </button>
                     </li>

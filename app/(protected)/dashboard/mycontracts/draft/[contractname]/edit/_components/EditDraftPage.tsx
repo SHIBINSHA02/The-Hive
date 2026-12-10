@@ -242,7 +242,7 @@ export default function EditDraftPage() {
               Timeline
             </h2>
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
                   Start Date
@@ -296,7 +296,7 @@ export default function EditDraftPage() {
               Finance Overview
             </h2>
             
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
                   Total Amount
@@ -363,7 +363,7 @@ export default function EditDraftPage() {
                         className="w-[90%] bg-transparent border-b border-gray-300 text-sm font-semibold outline-none focus:border-blue-500 pb-1"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-3 mt-1 cursor-text">
+                    <div className="grid grid-cols-1 gap-3 mt-1 cursor-text sm:grid-cols-2">
                       <div className="flex items-center gap-1 bg-white border border-gray-200 px-2 py-1.5 rounded-lg">
                         <span className="text-xs text-gray-500 font-medium w-full max-w-[20px] truncate">{finance.currency === "INR" ? "₹" : finance.currency === "GBP" ? "£" : finance.currency === "EUR" ? "€" : "$"}</span>
                         <input 

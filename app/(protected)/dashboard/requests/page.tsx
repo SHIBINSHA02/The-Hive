@@ -171,7 +171,7 @@ export default function RequestsPage() {
 
         {/* ---------- TABS + SEARCH ---------- */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div role="tablist" aria-label="Requests" className="flex gap-1 self-start rounded-full bg-hv-card p-1.5">
+          <div role="tablist" aria-label="Requests" className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]">
             {tabs.map((t) => {
               const selected = tab === t.key;
               const Icon = t.icon;

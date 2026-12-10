@@ -205,7 +205,7 @@ export default function RiskDetectPage({ params }: PageProps) {
 
   if (fetchLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen gap-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
         <p className="text-slate-500 font-medium">Loading contract details...</p>
       </div>
@@ -214,7 +214,7 @@ export default function RiskDetectPage({ params }: PageProps) {
 
   if (fetchError) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen gap-6 p-6">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 p-6">
         <div className="bg-red-50 p-4 rounded-2xl border border-red-100 flex items-center gap-3">
             <AlertTriangle className="w-6 h-6 text-red-500" />
             <p className="text-red-700 font-medium">{fetchError}</p>
@@ -231,7 +231,7 @@ export default function RiskDetectPage({ params }: PageProps) {
   }
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-8 bg-white/50 min-h-screen rounded-2xl shadow-sm border border-slate-100 mb-20 md:mb-0">
+    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-8 bg-white/50 rounded-2xl shadow-sm border border-slate-100 mb-20 md:mb-0">
       {/* Header Section */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-100 pb-8">
         <div className="space-y-4">
