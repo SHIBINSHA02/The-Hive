@@ -19,6 +19,7 @@ export interface Notification {
   timestamp: string;
   isRead: boolean;
   actions?: NotificationAction[];
+  href?: string | null;
 }
 
 export interface NotificationAction {

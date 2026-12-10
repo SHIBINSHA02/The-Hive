@@ -22,12 +22,13 @@ export const SUPPORTED_CURRENCIES = [
 export function formatCurrency(
   amount: number, 
   currencyCode: string = "USD", 
-  maximumFractionDigits: number = 2
+  maximumFractionDigits: number = 2,
+  locale: string = "en-US"
 ) {
   const code = currencyCode?.toUpperCase().trim() || "USD";
   
   try {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat(locale, {
       style: 'currency',
       currency: code,
       maximumFractionDigits
@@ -35,7 +36,7 @@ export function formatCurrency(
   } catch (error) {
     console.warn(`Invalid currency code detected: "${currencyCode}". Falling back to USD.`);
     try {
-      return new Intl.NumberFormat('en-US', {
+      return new Intl.NumberFormat(locale, {
         style: 'currency',
         currency: 'USD',
         maximumFractionDigits

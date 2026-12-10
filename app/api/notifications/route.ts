@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import User from "@/db/models/User";
 import Notification from "@/db/models/Notification";
+import { getContractHref } from "@/components/dashboard/contractStatus";
 
 export async function GET() {
   try {
@@ -54,6 +55,11 @@ export async function GET() {
       timestamp: n.createdAt.toISOString(),
       isRead: n.isRead,
       actions: n.actions || [],
+      // Where clicking the notification should go (the populated contract's real page), if it still exists.
+      href: (() => {
+        const c = n.contract as unknown as { _id?: { toString(): string }; contractStatus?: string } | null;
+        return c?._id ? getContractHref(c._id.toString(), c.contractStatus) : null;
+      })(),
     }));
 
     return NextResponse.json(formattedNotifications);

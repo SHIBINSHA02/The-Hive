@@ -1,6 +1,7 @@
 // app/(protected)/dashboard/mycontracts/[contractname]/page.tsx
 "use client";
 
+import { Money } from "@/components/preferences/PreferencesProvider";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
@@ -210,28 +211,19 @@ export default function ContractDetailsPage() {
                             <div>
                                 <p className="text-sm text-gray-600">Total Amount</p>
                                 <p className="font-semibold text-lg">
-                                    {new Intl.NumberFormat("en-IN", {
-                                        style: "currency",
-                                        currency: finance.currency || "INR",
-                                    }).format(finance.totalAmount)}
+                                    <Money amount={finance.totalAmount} currency={finance.currency} digits={2} />
                                 </p>
                             </div>
                             <div>
                                 <p className="text-sm text-gray-600">Paid Amount</p>
                                 <p className="font-semibold text-lg text-blue-600">
-                                    {new Intl.NumberFormat("en-IN", {
-                                        style: "currency",
-                                        currency: finance.currency || "INR",
-                                    }).format(finance.paidAmount)}
+                                    <Money amount={finance.paidAmount} currency={finance.currency} digits={2} />
                                 </p>
                             </div>
                             <div>
                                 <p className="text-sm text-gray-600">Due Amount</p>
                                 <p className="font-semibold text-lg text-blue-600">
-                                    {new Intl.NumberFormat("en-IN", {
-                                        style: "currency",
-                                        currency: finance.currency || "INR",
-                                    }).format(finance.dueAmount)}
+                                    <Money amount={finance.dueAmount} currency={finance.currency} digits={2} />
                                 </p>
                             </div>
                             <div>
@@ -264,10 +256,7 @@ export default function ContractDetailsPage() {
                                                 <p className="font-medium">{m.title || `Milestone ${idx + 1}`}</p>
                                                 <p className="text-sm text-gray-600">
                                                     Due: {new Date(m.dueDate).toLocaleDateString()} ·{" "}
-                                                    {new Intl.NumberFormat("en-IN", {
-                                                        style: "currency",
-                                                        currency: finance.currency || "INR",
-                                                    }).format(m.amount)}
+                                                    <Money amount={m.amount} currency={finance.currency} digits={2} />
                                                 </p>
                                             </div>
                                             <span

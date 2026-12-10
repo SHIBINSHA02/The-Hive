@@ -10,7 +10,7 @@ import ReactDiffViewer from 'react-diff-viewer-continued';
 import { Contract, Financial } from "@/types/contract";
 import type { ConversationType } from "@/types/conversation";
 import { Bot, Send, X, MessageSquare, Sparkles, Loader2, ShieldAlert, ArrowLeft, Landmark, CreditCard, Calendar } from "lucide-react";
-import { formatCurrency } from "@/lib/currency";
+import { Money } from "@/components/preferences/PreferencesProvider";
 
 interface ContractDetailsViewProps {
   contractId: string;
@@ -265,7 +265,7 @@ export default function ContractDetailsView({
                 if (isPaymentPoint && activeFinance) {
                   return (
                     <li key={idx}>
-                      <strong>Payment:</strong> {formatCurrency(activeFinance.totalAmount, activeFinance.currency)}
+                      <strong>Payment:</strong> <Money amount={activeFinance.totalAmount} currency={activeFinance.currency} digits={2} />
                     </li>
                   );
                 }
@@ -399,7 +399,7 @@ export default function ContractDetailsView({
                       <div>
                         <p className="text-xs text-gray-500 uppercase font-medium">Total Value</p>
                         <p className="text-2xl font-bold text-gray-900 leading-none mt-1">
-                          {formatCurrency(activeFinance?.totalAmount || 0, activeFinance?.currency)}
+                          <Money amount={activeFinance?.totalAmount || 0} currency={activeFinance?.currency} digits={2} />
                         </p>
                       </div>
                       <div className="text-right">
@@ -421,13 +421,13 @@ export default function ContractDetailsView({
                       <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
                         <p className="text-[10px] text-gray-500 uppercase font-bold mb-0.5">Paid to date</p>
                         <p className="text-sm font-bold text-gray-900">
-                          {formatCurrency(activeFinance?.paidAmount || 0, activeFinance?.currency, 0)}
+                          <Money amount={activeFinance?.paidAmount || 0} currency={activeFinance?.currency} digits={0} />
                         </p>
                       </div>
                       <div className="bg-blue-50 p-2.5 rounded-lg border border-blue-100">
                         <p className="text-[10px] text-blue-600 uppercase font-bold mb-0.5">Remaining</p>
                         <p className="text-sm font-bold text-blue-700">
-                          {formatCurrency(activeFinance?.dueAmount || 0, activeFinance?.currency, 0)}
+                          <Money amount={activeFinance?.dueAmount || 0} currency={activeFinance?.currency} digits={0} />
                         </p>
                       </div>
                     </div>
@@ -449,7 +449,7 @@ export default function ContractDetailsView({
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-bold text-gray-700 truncate max-w-[140px]">{nextMilestone.title || "Payment"}</span>
                               <span className="text-xs font-extrabold text-blue-600">
-                                {formatCurrency(nextMilestone.amount, activeFinance.currency)}
+                                <Money amount={nextMilestone.amount} currency={activeFinance.currency} digits={2} />
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 text-[10px] text-gray-500">
@@ -523,15 +523,15 @@ export default function ContractDetailsView({
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-6">
             <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
               <p className="text-xs font-medium text-gray-500 uppercase">Total Amount</p>
-              <p className="font-bold text-2xl text-gray-900 mt-1">{formatCurrency(activeFinance.totalAmount, activeFinance.currency)}</p>
+              <p className="font-bold text-2xl text-gray-900 mt-1"><Money amount={activeFinance.totalAmount} currency={activeFinance.currency} digits={2} stacked /></p>
             </div>
             <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
               <p className="text-xs font-medium text-blue-600 uppercase">Paid Amount</p>
-              <p className="font-bold text-2xl text-blue-700 mt-1">{formatCurrency(activeFinance.paidAmount, activeFinance.currency)}</p>
+              <p className="font-bold text-2xl text-blue-700 mt-1"><Money amount={activeFinance.paidAmount} currency={activeFinance.currency} digits={2} stacked /></p>
             </div>
             <div className="bg-cyan-50 p-4 rounded-lg border border-cyan-100">
               <p className="text-xs font-medium text-cyan-600 uppercase">Due Amount</p>
-              <p className="font-bold text-2xl text-cyan-700 mt-1">{formatCurrency(activeFinance.dueAmount, activeFinance.currency)}</p>
+              <p className="font-bold text-2xl text-cyan-700 mt-1"><Money amount={activeFinance.dueAmount} currency={activeFinance.currency} digits={2} stacked /></p>
             </div>
           </div>
 
@@ -549,7 +549,7 @@ export default function ContractDetailsView({
                     </div>
                     <div className="flex items-center gap-4">
                       <span className={`font-semibold ${milestone.isPaid ? 'text-gray-400' : 'text-gray-900'}`}>
-                        {formatCurrency(milestone.amount, activeFinance.currency)}
+                        <Money amount={milestone.amount} currency={activeFinance.currency} digits={2} />
                       </span>
                       
                       {milestone.isPaid ? (

@@ -90,7 +90,7 @@ export default function CreateContractLayout({
 
   if (!type) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
+      <div className="min-h-full flex items-center justify-center p-6">
         <div className="bg-white p-8 rounded-xl shadow-sm border border-gray-200 max-w-lg w-full text-center">
           <h1 className="text-xl font-semibold text-gray-900">Missing Contract Type</h1>
           <p className="text-gray-600 mt-2">Please return to the dashboard and select a template.</p>
@@ -101,7 +101,7 @@ export default function CreateContractLayout({
 
   return (
     <ContractProvider contractType={type}>
-      <div className="min-h-screen bg-gray-50 py-10">
+      <div className="py-10">
         <div className="max-w-7xl mx-auto px-6">
           
           {/* HEADER SECTION */}

@@ -1,204 +1,196 @@
+// components/dashboard/ContractCard.tsx
+// A contract card in the soft-tile style: a white tile with a large radius on a light grey page,
+// no borders or shadows, a medium-weight title, and the details in an inset grey panel. No status pills:
+// the section a card sits in already says which stage it is at.
+// Lifts a little on hover. Must render inside a .hive-site wrapper (hv-* colours and fonts).
 "use client";
 
 import { useState } from "react";
-import { Calendar, Clock, Download, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Download, Loader2 } from "lucide-react";
+import { Contract } from "@/types/contract";
+import { getContractHref, formatDate, initials, escapeHtml } from "./contractStatus";
 
 interface ContractCardProps {
-  id: string; // ⬅️ NEW: Required to fetch the specific contract
-  companyName: string;
-  companyLogo: string;
-  title: string;
-  description: string;
-  startDate: string;
-  deadline: string;
-  progress: number;
-  backgroundImage: string;
-  viewerRole?: "client" | "contractor" | "owner" | "partyB";
-  counterpartyName?: string;
-  status?: string;
+  contract: Contract;
+  variant?: "grid" | "row";
+  onDownloadError?: (message: string) => void;
 }
 
-const ContractCard = ({
-  id,
-  companyName,
-  companyLogo,
-  title,
-  description,
-  startDate,
-  deadline,
-  progress,
-  backgroundImage,
-  viewerRole,
-  counterpartyName,
-  status,
-}: ContractCardProps) => {
+const ROLE_LABELS: Record<string, string> = {
+  owner: "Owner",
+  partyB: "Party B",
+  client: "Client",
+  contractor: "Contractor",
+};
+
+function clampProgress(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
+
+function Avatar({ src, name, size }: { src?: string; name?: string; size: "sm" | "md" }) {
+  const [failed, setFailed] = useState(false);
+  const box = size === "md" ? "size-11" : "size-10";
+  const showImg = src && src.trim() !== "" && !failed;
+  return (
+    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-hv-chip ${box}`}>
+      {showImg ? (
+        <img src={src} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
+      ) : (
+        <span className="text-sm font-semibold text-hv-sub">{initials(name)}</span>
+      )}
+    </span>
+  );
+}
+
+const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractCardProps) => {
   const [isDownloading, setIsDownloading] = useState(false);
 
-  const getProgressColor = (progress: number) => {
-    if (progress >= 75) return "bg-blue-600";
-    if (progress >= 50) return "bg-blue-500";
-    return "bg-blue-400";
-  };
+  const href = getContractHref(contract._id, contract.contractStatus);
+  const progress = clampProgress(contract.progress);
+  const start = formatDate(contract.startDate);
+  const end = formatDate(contract.deadline);
+  const description = contract.description || contract.summary || "";
+  const role = contract.viewerRole ? ROLE_LABELS[contract.viewerRole] ?? contract.viewerRole : null;
+  const title = contract.contractTitle || "Untitled contract";
+  const sameName = (a?: string, b?: string) =>
+    (a ?? "").replace(/\(.*?\)/g, "").trim().toLowerCase() === (b ?? "").replace(/\(.*?\)/g, "").trim().toLowerCase();
+  const otherParty =
+    contract.counterpartyName && !sameName(contract.counterpartyName, contract.companyName) ? contract.counterpartyName : null;
+  const company = contract.companyName || "Unknown company";
 
-  const handleDownload = async (e: React.MouseEvent) => {
-    e.preventDefault(); // Prevents navigating to the detail page
-    e.stopPropagation(); // Stops the click from bubbling up to the card
-
+  const handleDownload = async () => {
     if (isDownloading) return;
-
     setIsDownloading(true);
     try {
-      // 1. Call the new GET route we just built to fetch the saved text
-      const response = await fetch(`/api/contract/generate-pdf?contractId=${id}`);
-      const data = await response.json();
-      
+      const response = await fetch(`/api/contract/generate-pdf?contractId=${encodeURIComponent(contract._id)}`);
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Failed to fetch contract data");
 
-      const { fullText, title } = data;
+      const docTitle: string = data.title || title;
+      const fullText: string = data.fullText || "";
 
-      // 2. Recreate the exact same print layout used in PreviewPage
+      // Contract text is escaped: it is user-supplied and must not be parsed as HTML.
       const element = document.createElement("div");
       element.innerHTML = `
         <div style="font-family: 'Times New Roman', serif; padding: 50px; line-height: 1.6; color: black; background: white;">
-          <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 30px;">${title}</h1>
-          <div style="white-space: pre-wrap;">${fullText}</div>
+          <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 30px;">${escapeHtml(docTitle)}</h1>
+          <div style="white-space: pre-wrap;">${escapeHtml(fullText)}</div>
         </div>
       `;
 
-      // 3. Exact same html2pdf configuration for 1:1 identical output
       const opt = {
         margin: 0.75,
-        filename: `${title.replace(/\s+/g, "_")}_Dashboard.pdf`,
+        filename: `${docTitle.replace(/[^\w-]+/g, "_")}.pdf`,
         html2canvas: { scale: 2 },
-        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' as const }
+        jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
       };
 
-      // 4. Generate and trigger download
-      const html2pdf = (await import('html2pdf.js')).default;
+      const html2pdf = (await import("html2pdf.js")).default;
       await html2pdf().set(opt).from(element).save();
-
     } catch (error) {
       console.error("Download error:", error);
-      alert("Failed to download the contract. Please try again.");
+      onDownloadError?.(`Couldn't download "${title}". Please try again.`);
     } finally {
       setIsDownloading(false);
     }
   };
 
-  return (
-    <div className="group relative overflow-hidden  shadow-2xl shadow-blue-200 rounded-xl bg-white  transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1">
-      
-      {/* ⬅️ NEW: Download Button */}
-      <button
-        onClick={handleDownload}
-        disabled={isDownloading}
-        className="absolute top-3 right-3 z-50 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50"
-        title="Download PDF"
+  const downloadButton = (
+    <button
+      type="button"
+      onClick={handleDownload}
+      disabled={isDownloading}
+      aria-label={`Download ${title} as PDF`}
+      title="Download PDF"
+      className="relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-hv-sub transition-colors hover:bg-hv-chip hover:text-hv-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand disabled:cursor-wait"
+    >
+      {isDownloading ? <Loader2 className="size-[18px] animate-spin" /> : <Download className="size-[18px]" />}
+    </button>
+  );
+
+  const bar = (
+    <div
+      className="h-1.5 w-full overflow-hidden rounded-full bg-white"
+      role="progressbar"
+      aria-valuenow={progress}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label="Contract progress"
+    >
+      <div
+        className={`h-full rounded-full transition-[width] duration-500 ${progress === 100 ? "bg-hv-green" : "bg-hv-brand"}`}
+        style={{ width: `${progress}%` }}
+      />
+    </div>
+  );
+
+  // The title link covers the whole tile (after:inset-0); the download button sits above it.
+  const stretched =
+    "outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-hv-brand";
+  const lift =
+    "transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0";
+
+  /* ---------------------------- ROW (list view) ---------------------------- */
+  if (variant === "row") {
+    return (
+      <div
+        className={`group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-3xl bg-hv-card p-4 md:grid-cols-[auto_minmax(0,1fr)_12rem_auto] ${lift}`}
       >
-        {isDownloading ? (
-          <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-        ) : (
-          <Download className="h-4 w-4 text-gray-700 hover:text-blue-600" />
-        )}
-      </button>
-
-      {/* Background Image */}
-      <div className="relative h-28 sm:h-32 overflow-hidden">
-        {backgroundImage && backgroundImage.trim() !== "" ? (
-          <img
-            src={backgroundImage}
-            alt={title}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="h-full w-full bg-slate-200" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
-      </div>
-
-      {/* Company Logo */}
-      <div className="absolute top-25 left-4 z-40 bg-white">
-        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-card shadow-lg ring-4 ring-card">
-          {companyLogo && companyLogo.trim() !== "" ? (
-            <img
-              src={companyLogo}
-              alt={companyName || "Company"}
-              className="h-10 w-10 rounded-lg object-contain"
-            />
-          ) : (
-            <span className="text-gray-400 text-xs">No Logo</span>
-          )}
+        <Avatar src={contract.companyLogoUrl} name={company} size="sm" />
+        <div className="min-w-0">
+          <Link href={href} className={`block truncate text-lg font-medium tracking-[-0.02em] text-hv-ink ${stretched}`}>
+            {title}
+          </Link>
+          <p className="mt-0.5 truncate text-sm text-hv-sub">
+            {company}
+            {role ? ` · You are ${role}` : ""}
+          </p>
         </div>
+        <div className="hidden md:block">
+          <div className="flex items-baseline justify-between text-sm">
+            <span className="text-hv-sub">{end ? `Due ${end}` : "No deadline"}</span>
+            <span className="font-medium tabular-nums text-hv-ink">{progress}%</span>
+          </div>
+          <div className="mt-2 rounded-full bg-hv-chip p-0.5">{bar}</div>
+        </div>
+        {downloadButton}
+      </div>
+    );
+  }
+
+  /* ---------------------------- GRID (card view) --------------------------- */
+  return (
+    <div className={`group relative flex h-full flex-col gap-5 rounded-[1.75rem] bg-hv-card p-6 ${lift}`}>
+      <div className="flex items-start gap-3">
+        <Avatar src={contract.companyLogoUrl} name={company} size="md" />
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="truncate text-[15px] font-medium text-hv-ink">{company}</p>
+          {role && <p className="truncate text-sm text-hv-sub">You are {role}</p>}
+        </div>
+        {downloadButton}
       </div>
 
-      {/* Content */}
-      <div className="px-4 pb-4 pt-10 sm:pt-12">
-        <p className="text-[10px] sm:text-xs font-medium uppercase tracking-wide text-gray-500">
-          {companyName}
-        </p>
-
-        {viewerRole && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] sm:text-xs">
-            <span
-              className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${
-                viewerRole === "client"
-                  ? "bg-blue-50 text-blue-700"
-                  : viewerRole === "owner"
-                  ? "bg-purple-50 text-purple-700 border border-purple-100"
-                  : "bg-gray-100 text-gray-700"
-              }`}
-            >
-              You: <span className="ml-1 capitalize">{viewerRole}</span>
-            </span>
-            {counterpartyName && (
-              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700">
-                With: <span className="ml-1 max-w-[150px] truncate">{counterpartyName}</span>
-              </span>
-            )}
-            {status && (status === "terminated" || status === "completed") && (
-              <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${
-                status === "terminated" ? "bg-red-100 text-red-700 border border-red-200" : "bg-green-100 text-green-700 border border-green-200"
-              }`}>
-                {status.charAt(0).toUpperCase() + status.slice(1)}
-              </span>
-            )}
-          </div>
-        )}
-
-        <h3 className="mt-1 line-clamp-1 text-base sm:text-lg font-semibold text-gray-900">
-          {title}
+      <div>
+        <h3 className="line-clamp-2 text-2xl font-medium leading-tight tracking-[-0.03em] text-hv-ink">
+          <Link href={href} className={stretched}>
+            {title}
+          </Link>
         </h3>
+        {description && <p className="mt-2 line-clamp-2 text-[15px] leading-[1.55] text-hv-sub">{description}</p>}
+      </div>
 
-        <p className="mt-2 line-clamp-2 text-sm sm:text-[15px] text-gray-500">
-          {description}
-        </p>
-
-        {/* Dates */}
-        <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500">
-          <div className="flex items-center gap-1.5">
-            <Calendar className="h-4 w-4" />
-            <span>{startDate}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Clock className="h-4 w-4" />
-            <span>{deadline}</span>
-          </div>
+      <div className="mt-auto rounded-2xl bg-hv-chip px-4 py-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="truncate text-[15px] font-medium text-hv-ink">
+            {start && end ? `${start} – ${end}` : end ? `Due ${end}` : start ? `From ${start}` : "No dates set"}
+          </p>
+          <p className="shrink-0 text-[15px] font-medium tabular-nums text-hv-ink">{progress}%</p>
         </div>
-
-        {/* Progress */}
-        <div className="mt-4">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-gray-500">Progress</span>
-            <span className="font-semibold text-gray-900">{progress}%</span>
-          </div>
-
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${getProgressColor(progress)}`}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
+        {otherParty && <p className="mt-0.5 truncate text-sm text-hv-sub">With {otherParty}</p>}
+        <div className="mt-3">{bar}</div>
       </div>
     </div>
   );

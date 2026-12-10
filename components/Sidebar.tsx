@@ -3,7 +3,19 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { X, Menu } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  X,
+  Menu,
+  LayoutGrid,
+  FileText,
+  Inbox,
+  Activity,
+  Bell,
+  Sparkles,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 
 import {
   SignedIn,
@@ -14,6 +26,22 @@ import {
   SignOutButton,
 } from "@clerk/nextjs";
 
+const NAV: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/dashboard", label: "Overview", icon: LayoutGrid },
+  { href: "/dashboard/mycontracts", label: "My Contracts", icon: FileText },
+  { href: "/dashboard/requests", label: "Contract Requests", icon: Inbox },
+  { href: "/dashboard/lifecycle", label: "Lifecycle", icon: Activity },
+  { href: "/dashboard/notifications", label: "Notifications", icon: Bell },
+  { href: "/dashboard/other", label: "AI Contract Analyzer", icon: Sparkles },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings },
+];
+
+/** Overview only matches itself; other items also stay selected on their sub-pages. */
+function isActive(pathname: string, href: string) {
+  if (href === "/dashboard") return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
@@ -22,6 +50,7 @@ interface SidebarProps {
 
 export default function Sidebar({ isOpen, onClose, onOpen }: SidebarProps) {
   const { user } = useUser();
+  const pathname = usePathname() ?? "";
 
   return (
     <>
@@ -56,19 +85,21 @@ export default function Sidebar({ isOpen, onClose, onOpen }: SidebarProps) {
 
       {/* ================= SIDEBAR ================= */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64  p-6 transition-transform duration-300 ease-in-out  overflow-y-auto bg-white
-        ${isOpen ? "translate-x-0" : "-translate-x-full"} 
-        md:translate-x-0 md:static md:block md:h-screen`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 overflow-y-auto overscroll-contain bg-white p-6 transition-transform duration-300 ease-in-out
+        ${isOpen ? "translate-x-0" : "-translate-x-full"}
+        md:static md:h-full md:translate-x-0`}
       >
         {/* -------- Mobile Close Header -------- */}
-        <div className="flex justify-between items-center mb-6">
-          <Link href="/" onClick={onClose}>
+        <div className="flex justify-between items-center gap-3 mb-6">
+          {/* Logo spans the full sidebar width (minus padding; the close button on mobile) */}
+          <Link href="/" onClick={onClose} className="block min-w-0 flex-1">
             <Image
               src="/whiteBG.svg"
               alt="The Hive Logo"
-              width={150}
-              height={42}
-              className="object-contain"
+              width={208}
+              height={58}
+              priority
+              className="h-auto w-full object-contain"
             />
           </Link>
 
@@ -101,38 +132,28 @@ export default function Sidebar({ isOpen, onClose, onOpen }: SidebarProps) {
             User Menu
           </h3>
 
-          <ul className="space-y-2">
-            <li className="font-medium text-black hover:bg-gray-200 p-2 rounded-lg transition">
-              <Link href="/dashboard" onClick={onClose}>
-                Overview
-              </Link>
-            </li>
-            <li className="text-gray-600 hover:text-black hover:bg-gray-200 p-2 rounded-lg transition">
-              <Link href="/dashboard/mycontracts" onClick={onClose}>
-                My Contracts
-              </Link>
-            </li>
-            <li className="text-gray-600 hover:text-black hover:bg-gray-200 p-2 rounded-lg transition">
-              <Link href="/dashboard/requests" onClick={onClose}>
-                Contract Requests
-              </Link>
-            </li>
-            <li className="text-gray-600 hover:text-black hover:bg-gray-200 p-2 rounded-lg transition">
-              <Link href="/dashboard/lifecycle" onClick={onClose}>
-                Lifecycle
-              </Link>
-            </li>
-            <li className="text-gray-600 hover:text-black hover:bg-gray-200 p-2 rounded-lg transition">
-              <Link href="/dashboard/notifications" onClick={onClose}>
-                Notifications
-              </Link>
-            </li>
-            <li className="text-gray-600 hover:text-black hover:bg-gray-200 p-2 rounded-lg transition">
-              <Link href="/dashboard/other" onClick={onClose}>
-                AI Contract Analyzer
-              </Link>
-            </li>
-          </ul>
+          <nav aria-label="Dashboard">
+            <ul className="space-y-1">
+              {NAV.map(({ href, label, icon: Icon }) => {
+                const active = isActive(pathname, href);
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      onClick={onClose}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center gap-3 rounded-full px-4 py-2.5 text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
+                        active ? "bg-zinc-100 text-zinc-950" : "text-zinc-500 hover:text-zinc-950"
+                      }`}
+                    >
+                      <Icon className="size-[18px] shrink-0" strokeWidth={1.75} />
+                      {label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
 
           {/* Logout Button */}
           <div className="mt-8">

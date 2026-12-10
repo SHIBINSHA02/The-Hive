@@ -33,11 +33,11 @@ export async function getGeminiEmbedding(text: string): Promise<number[]> {
 
 /**
  * Generates a conversational response using Gemini.
- * Model: gemini-2.0-flash (User requested 2.5, using 2.0 as the latest available)
+ * Model: gemini-3.5-flash-lite (gemini-2.5-flash is closed to new users)
  */
 export async function geminiChat(prompt: string, context: string = ""): Promise<string> {
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
     
     let fullPrompt = prompt;
     if (context) {

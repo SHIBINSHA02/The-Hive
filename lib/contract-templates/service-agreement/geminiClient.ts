@@ -24,7 +24,7 @@ import { AIClient } from "./aiFillPlaceholders";
  * Creates a Gemini AI client that implements the AIClient interface.
  *
  * Configuration:
- * - Model: gemini-1.5-pro (best quality for contract writing)
+ * - Model: gemini-3.5-flash-lite
  * - Temperature: 0.3 (consistent, professional output)
  *
  * @param apiKey - Your Gemini API key from Google AI Studio
@@ -45,9 +45,9 @@ export function createGeminiClient(apiKey: string): AIClient {
   // Initialize the Google Generative AI SDK
   const genAI = new GoogleGenerativeAI(apiKey);
   
-  // Use gemini-1.5-pro for high quality legal text refinement
+  // Use gemini-3.5-flash-lite for legal text refinement
   const model = genAI.getGenerativeModel({ 
-    model: "gemini-2.5-flash",
+    model: "gemini-3.5-flash-lite",
     generationConfig: {
       temperature: 0.3,
       topP: 0.8,

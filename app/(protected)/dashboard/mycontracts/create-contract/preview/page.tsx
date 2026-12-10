@@ -104,7 +104,7 @@ export default function PreviewPage() {
   if (!template) return null;
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-slate-900 selection:bg-blue-100 overflow-x-hidden">
+    <div className="text-slate-900 selection:bg-blue-100 overflow-x-hidden">
       {/* --- REFINED TOP NAVIGATION --- */}
       <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-[1600px] mx-auto px-6 h-16 flex items-center justify-between">

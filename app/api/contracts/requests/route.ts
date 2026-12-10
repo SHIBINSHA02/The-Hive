@@ -71,7 +71,9 @@ export async function GET() {
     .sort({ updatedAt: -1 });
 
     // 5. Format the results to match the main Contracts API standard
-    const format = (c: any) => ({
+    // Missing dates stay null (the UI shows "—") instead of pretending they are today.
+    const iso = (d?: Date | string | null) => (d ? new Date(d).toISOString() : null);
+    const format = (c: any, viewerRole: "owner" | "partyB") => ({
       _id: c._id.toString(),
       contractId: c.contractId,
       contractTitle: c.contractTitle || "Untitled Contract",
@@ -80,8 +82,9 @@ export async function GET() {
       bgImageUrl: c.bgImageUrl,
       description: c.description,
       summary: c.summary,
-      startDate: c.startDate ? new Date(c.startDate).toISOString() : new Date().toISOString(),
-      deadline: c.deadline ? new Date(c.deadline).toISOString() : new Date().toISOString(),
+      startDate: iso(c.startDate),
+      deadline: iso(c.deadline),
+      updatedAt: iso(c.updatedAt),
       progress: c.progress || 0,
       contractStatus: c.contractStatus || "draft", // Guard against missing status
       ownerId: c.ownerId,
@@ -89,11 +92,13 @@ export async function GET() {
       partyB_ClerkId: c.partyB_ClerkId,
       clientName: c.client?.name,
       contractorName: c.contractor?.name,
+      currentTurn: c.currentTurn,
+      viewerRole,
     });
 
     return NextResponse.json({
-      received: receivedRequests.map(format),
-      sent: sentRequests.map(format)
+      received: receivedRequests.map((c) => format(c, "partyB")),
+      sent: sentRequests.map((c) => format(c, "owner")),
     });
 
   } catch (error: any) {

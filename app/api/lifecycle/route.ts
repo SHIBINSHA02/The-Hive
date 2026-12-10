@@ -5,6 +5,7 @@ import User from "@/db/models/User";
 import Contract from "@/db/models/Contract";
 import Financial from "@/db/models/Finance";
 import { formatCurrency } from "@/lib/currency";
+import { getMoneyContext } from "@/lib/preferences";
 
 export async function GET() {
   try {
@@ -35,6 +36,8 @@ export async function GET() {
     }).lean();
 
     const contractIds = contracts.map(c => c._id);
+    // Amounts are shown in the user's display currency (Settings), converted at today's rates.
+    const fx = await getMoneyContext(clerkId);
 
     // 2. Fetch all related financial records
     const finances = await Financial.find({ contract: { $in: contractIds } }).lean();
@@ -59,7 +62,10 @@ export async function GET() {
       
       // Update Stats
       if (contract.contractStatus === "active") stats.activeContracts++;
-      if (finance && finance.totalAmount) stats.pipelineValue += finance.totalAmount;
+      // Convert before adding: contracts can be in different currencies.
+      if (finance && finance.totalAmount) {
+        stats.pipelineValue += fx.toDisplay(finance.totalAmount, finance.currency || "INR") ?? 0;
+      }
 
       const deadlineDate = new Date(contract.deadline);
       const daysUntilDeadline = Math.ceil((deadlineDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
@@ -71,10 +77,11 @@ export async function GET() {
         id: contract.contractId || contract._id.toString(),
         clientName: contract.companyName || "Unknown Entity",
         contractTitle: contract.contractTitle || "Untitled Contract",
-        deadline: deadlineDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        amount: finance ? formatCurrency(finance.totalAmount, finance.currency) : "$0.00",
+        deadline: deadlineDate.toLocaleDateString(fx.prefs.locale, { month: 'short', day: 'numeric', year: 'numeric' }),
+        amount: finance ? fx.formatWithOriginal(finance.totalAmount, finance.currency || "INR") : fx.format(0, fx.prefs.currency),
         status: "normal",
         email: counterpartyEmail || "No email",
+        deadlineTs: deadlineDate.getTime(),
         category: "deadline"
       };
 
@@ -110,21 +117,32 @@ export async function GET() {
       }
     });
 
-    // Format pipeline value nicely (e.g., $1.2M, $45K)
-    let formattedPipeline = "$0";
-    if (stats.pipelineValue >= 1000000) {
-        formattedPipeline = `$${(stats.pipelineValue / 1000000).toFixed(1)}M`;
-    } else if (stats.pipelineValue >= 1000) {
-        formattedPipeline = `$${(stats.pipelineValue / 1000).toFixed(1)}K`;
-    } else {
-        formattedPipeline = `$${stats.pipelineValue}`;
+    // deadlineTs is only for sorting; don't send it.
+    const withoutTs = (item: Record<string, unknown>) => {
+      const copy = { ...item };
+      delete copy.deadlineTs;
+      return copy;
+    };
+
+    // Pipeline value in the display currency, compact ("₹1.2M", "$45K").
+    let formattedPipeline: string;
+    try {
+      formattedPipeline = new Intl.NumberFormat(fx.prefs.locale, {
+        style: "currency",
+        currency: fx.prefs.currency,
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }).format(stats.pipelineValue);
+    } catch {
+      formattedPipeline = formatCurrency(stats.pipelineValue, fx.prefs.currency, 0, fx.prefs.locale);
     }
 
     return NextResponse.json({
         stats: { ...stats, formattedPipeline },
-        deadlines: deadlines.sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime()),
-        delayed,
-        upcoming
+        // deadline is a display string in the user's locale, so sort on the real dates
+        deadlines: deadlines.sort((a, b) => a.deadlineTs - b.deadlineTs).map(withoutTs),
+        delayed: delayed.map(withoutTs),
+        upcoming: upcoming.map(withoutTs)
     });
 
   } catch (err: any) {
