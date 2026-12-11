@@ -1,422 +1,668 @@
+// app/(protected)/dashboard/mycontracts/draft/[contractname]/edit/_components/EditDraftPage.tsx
+// Draft editor: the contract text (write / preview) on the left, the details, dates and payment schedule
+// in a sidebar. The preview uses the same document layout as the Document page (parseContract +
+// ContractPaper), so CAPS headings, numbered clauses, signatures and [MISSING: …] blanks look the same. Same look as the other contract pages (components/contract/ui.tsx).
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { 
-  Save, 
-  X, 
-  Loader2, 
-  ArrowLeft, 
-  Type, 
-  Building2, 
-  Calendar, 
-  FileText, 
-  ListChecks,
-  AlertCircle,
-  Clock,
-  Mail,
-  IndianRupee,
-  Milestone,
-  Plus as PlusIcon,
-  Trash
-} from "lucide-react";
-import { Contract } from "@/types/contract";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { AlertTriangle, ArrowDown, Check, Loader2, Plus, Trash2 } from "lucide-react";
+import { ContractPaper } from "@/components/contract/ContractPaper";
+import { parseContract } from "@/components/contract/parseContract";
+import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
+import { BackLink, PageShell, btnInk, btnLine, chip, focusRing, pageTitle, tile, useToast } from "@/components/contract/ui";
+import { inputClass } from "@/components/contract/FormField";
+import { SUPPORTED_CURRENCIES, getCurrencySymbol } from "@/lib/currency";
+import type { Contract } from "@/types/contract";
+
+type Milestone = { title: string; amount: string; dueDate: string; isPaid: boolean };
+type Details = {
+  contractTitle: string;
+  companyName: string;
+  partyB_Email: string;
+  summary: string;
+  contractContent: string;
+  startDate: string;
+  deadline: string;
+};
+type Money = { totalAmount: string; currency: string; milestones: Milestone[] };
+
+const toDateInput = (v?: string | Date | null) => (v ? new Date(v).toISOString().split("T")[0] : "");
+const num = (v: string) => (v.trim() === "" || isNaN(Number(v)) ? 0 : Number(v));
+
+/** Blanks left by the template ([MISSING: KEY]) and CAPS section headings, as the document parser reads them. */
+const BLANK = /\[MISSING:[^\]]*\]/g;
+const TOKENS = /(\[MISSING:[^\]]*\])|^([A-Z][A-Z0-9 ()&,'’\-/]{2,80})$/gm;
+
+/**
+ * Shared by the textarea and the highlight layer behind it: both must lay text out identically
+ * (font, size, line height, padding, wrapping), or the highlights drift away from the text.
+ */
+const editorText =
+  "font-mono text-[13.5px] leading-[1.75] px-5 py-5 sm:px-8 sm:py-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [tab-size:4]";
+
+/** Coloured copy of the text drawn behind the (transparent) textarea. */
+function Highlights({ text }: { text: string }) {
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(TOKENS)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(text.slice(last, at));
+    out.push(
+      m[1] ? (
+        <mark key={at} data-at={at} className="rounded-[3px] bg-hv-blue-soft text-hv-blue shadow-[0_0_0_2px_var(--hv-blue-soft)]">
+          {m[1]}
+        </mark>
+      ) : (
+        <span key={at} data-at={at} className="text-hv-brand">
+          {m[2]}
+        </span>
+      )
+    );
+    last = at + m[0].length;
+  }
+  out.push(text.slice(last));
+  // A trailing newline needs a character after it, or the layer ends one line short of the textarea.
+  return <>{out.map((n, i) => <Fragment key={i}>{n}</Fragment>)}{"\u200b"}</>;
+}
 
 export default function EditDraftPage() {
   const { contractname } = useParams();
   const contractId = decodeURIComponent(contractname as string);
   const router = useRouter();
+  const { toast, showToast } = useToast();
+  const backHref = `/dashboard/mycontracts/draft/${encodeURIComponent(contractId)}`;
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  
-  // Form State
-  const [formData, setFormData] = useState<Partial<Contract>>({
+  const [triedSave, setTriedSave] = useState(false);
+  const [view, setView] = useState<"write" | "preview">("write");
+
+  // Fields this page doesn't edit are sent back unchanged.
+  const [rest, setRest] = useState<Pick<Contract, "keypoints" | "clauses">>({ keypoints: [], clauses: [] });
+  const [meta, setMeta] = useState<{ contractType?: string; logo?: string }>({});
+  const [details, setDetails] = useState<Details>({
     contractTitle: "",
     companyName: "",
+    partyB_Email: "",
     summary: "",
     contractContent: "",
     startDate: "",
     deadline: "",
-    partyB_Email: "",
-    keypoints: [],
-    clauses: []
   });
-
-  const [finance, setFinance] = useState({
-    totalAmount: 0,
-    currency: "USD",
-    milestones: [] as { title: string; amount: number; dueDate: string; isPaid: boolean }[],
-  });
+  const [money, setMoney] = useState<Money>({ totalAmount: "", currency: "USD", milestones: [] });
+  const [initial, setInitial] = useState("");
 
   useEffect(() => {
     if (!contractId) return;
-
-    const fetchContract = async () => {
+    (async () => {
       try {
         setLoading(true);
         const res = await fetch(`/api/contracts/${contractId}`, { cache: "no-store" });
-        if (!res.ok) throw new Error("Failed to fetch contract");
+        if (!res.ok) throw new Error("We couldn't load this draft.");
         const json = await res.json();
         const c = json.contract;
-        
-        setFormData({
+        const d: Details = {
           contractTitle: c.contractTitle || "",
           companyName: c.companyName || "",
-          summary: c.summary || "",
-          contractContent: c.contractContent || "",
-          startDate: c.startDate ? new Date(c.startDate).toISOString().split('T')[0] : "",
-          deadline: c.deadline ? new Date(c.deadline).toISOString().split('T')[0] : "",
           partyB_Email: c.partyB_Email || "",
-          keypoints: c.keypoints || [],
-          clauses: c.clauses || []
-        });
-
-        if (json.finance) {
-          const f = json.finance;
-          setFinance({
-            totalAmount: f.totalAmount || 0,
-            currency: f.currency || "USD",
-            milestones: f.milestones?.map((m: any) => ({
-                title: m.title || "",
-                amount: m.amount || 0,
-                dueDate: m.dueDate ? new Date(m.dueDate).toISOString().split('T')[0] : "",
-                isPaid: m.isPaid || false
-            })) || []
-          });
-        }
-      } catch (err: any) {
-        setError(err.message || "Failed to load draft");
+          summary: c.summary || "",
+          // Same line endings the textarea uses, so the highlight layer lines up with it.
+          contractContent: (c.contractContent || "").replace(/\r\n?/g, "\n"),
+          startDate: toDateInput(c.startDate),
+          deadline: toDateInput(c.deadline),
+        };
+        const f = json.finance;
+        const m: Money = {
+          totalAmount: f?.totalAmount ? String(f.totalAmount) : "",
+          currency: f?.currency || "USD",
+          milestones: (f?.milestones ?? []).map((x: { title?: string; amount?: number; dueDate?: string; isPaid?: boolean }) => ({
+            title: x.title || "",
+            amount: x.amount ? String(x.amount) : "",
+            dueDate: toDateInput(x.dueDate),
+            isPaid: !!x.isPaid,
+          })),
+        };
+        setDetails(d);
+        setMoney(m);
+        setRest({ keypoints: c.keypoints || [], clauses: c.clauses || [] });
+        setMeta({ contractType: c.contractType || undefined, logo: c.companyLogoUrl || undefined });
+        setInitial(JSON.stringify({ d, m }));
+      } catch (err: unknown) {
+        setLoadError(err instanceof Error ? err.message : "Something went wrong.");
       } finally {
         setLoading(false);
       }
-    };
-
-    fetchContract();
+    })();
   }, [contractId]);
 
+  const dirty = !loading && !loadError && JSON.stringify({ d: details, m: money }) !== initial;
+
+  // Warn before closing the tab with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const errors = useMemo(() => {
+    const e: Partial<Record<keyof Details, string>> = {};
+    if (!details.contractTitle.trim()) e.contractTitle = "Give the contract a title.";
+    if (details.partyB_Email && !/^\S+@\S+\.\S+$/.test(details.partyB_Email)) e.partyB_Email = "This doesn't look like an email address.";
+    if (details.startDate && details.deadline && details.deadline < details.startDate) e.deadline = "The deadline is before the start date.";
+    return e;
+  }, [details]);
+
+  const set = <K extends keyof Details>(key: K, value: Details[K]) => setDetails((d) => ({ ...d, [key]: value }));
+  const setMilestone = (i: number, patch: Partial<Milestone>) =>
+    setMoney((m) => ({ ...m, milestones: m.milestones.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+
+  const doc = useMemo(() => parseContract(details.contractContent), [details.contractContent]);
+  // Template-made contracts have CAPS section headings; anything else is previewed as markdown.
+  const structured = doc.sections.filter((x) => x.heading).length >= 2;
+  const blanks = (details.contractContent.match(/\[MISSING:[^\]]*\]/g) ?? []).length;
+  const placeholders = (
+    meta.contractType && isValidContractType(meta.contractType) ? getContractTemplate(meta.contractType).contractPlaceholders : {}
+  ) as Record<string, { label?: string }>;
+  const fieldLabel = (key: string) =>
+    (placeholders[key]?.label ?? key.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())).replace(/\s*\(optional\)\s*$/i, "");
+
+  const sectionLines = useMemo(
+    () => [...details.contractContent.matchAll(TOKENS)].filter((m) => m[2]).map((m) => ({ at: m.index ?? 0, text: m[2] })),
+    [details.contractContent]
+  );
+  const words = details.contractContent.trim() ? details.contractContent.trim().split(/\s+/).length : 0;
+
+  // The textarea grows with its text, so the page scrolls instead of a small box inside it.
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = `${ta.scrollHeight}px`;
+  }, [details.contractContent, view, loading]);
+
+  /** Select text in the editor (switching to Write if needed) and scroll it to the middle of the screen. */
+  const selectInEditor = (start: number, end: number) => {
+    setView("write");
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (!ta) return;
+      ta.focus({ preventScroll: true });
+      ta.setSelectionRange(start, end);
+      const el = layerRef.current?.querySelector(`[data-at="${start}"]`);
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  };
+
+  const nextBlank = () => {
+    const text = details.contractContent;
+    const from = taRef.current && view === "write" ? taRef.current.selectionEnd : 0;
+    const all = [...text.matchAll(BLANK)];
+    const hit = all.find((m) => (m.index ?? 0) >= from) ?? all[0];
+    if (hit) selectInEditor(hit.index ?? 0, (hit.index ?? 0) + hit[0].length);
+  };
+
+  const symbol = getCurrencySymbol(money.currency);
+  const scheduled = money.milestones.reduce((n, x) => n + num(x.amount), 0);
+  const total = num(money.totalAmount);
+  const fmt = (n: number) => `${symbol}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
   const handleSave = async () => {
+    setTriedSave(true);
+    if (Object.keys(errors).length > 0) {
+      showToast("error", "Fix the highlighted fields first.");
+      return;
+    }
     try {
       setSaving(true);
-      setError("");
-      
       const res = await fetch(`/api/contracts/${contractId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, finance })
+        body: JSON.stringify({
+          ...details,
+          ...rest,
+          finance: {
+            totalAmount: total,
+            currency: money.currency,
+            milestones: money.milestones.map((x) => ({ ...x, amount: num(x.amount) })),
+          },
+        }),
       });
-
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to save changes");
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "We couldn't save your changes.");
       }
-
-      router.push(`/dashboard/mycontracts/draft/${contractId}`);
+      // Keep the AI search index in step with the new text; nothing waits on it.
+      fetch(`/api/contracts/${contractId}/reembed`, { method: "POST" }).catch(() => {});
+      setInitial(JSON.stringify({ d: details, m: money }));
+      router.push(backHref);
       router.refresh();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
+    } catch (err: unknown) {
+      showToast("error", err instanceof Error ? err.message : "We couldn't save your changes.");
       setSaving(false);
     }
   };
 
-  if (loading) {
+  const backLink = <BackLink href={backHref} label="Back to draft" />;
+
+  /* -------------------------------- Loading -------------------------------- */
+  if (loading)
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-10 w-10 text-blue-600 animate-spin mb-4" />
-        <p className="text-gray-500 font-medium">Loading draft editor...</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="max-w-5xl mx-auto pb-20">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-gray-200 py-4 mb-8">
-        <div className="flex items-center justify-between px-4 sm:px-0">
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={() => router.back()}
-              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-              title="Go back"
-            >
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
-            </button>
-            <div>
-              <h1 className="text-xl font-bold text-gray-900">Edit Draft</h1>
-              <p className="text-xs text-gray-500">Changes are saved to your private draft.</p>
-            </div>
+      <PageShell>
+        {backLink}
+        <div className="animate-pulse space-y-8" aria-busy="true" aria-label="Loading draft">
+          <div className="space-y-4">
+            <div className="h-7 w-24 rounded-full bg-hv-card" />
+            <div className="h-12 w-1/2 rounded-xl bg-hv-card" />
           </div>
-          
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => router.back()}
-              className="px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-lg shadow-md transition-all active:scale-95 disabled:bg-blue-400"
-            >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save Changes
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {error && (
-        <div className="mx-4 sm:mx-0 mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-red-600 mt-0.5" />
-          <p className="text-sm text-red-700">{error}</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 px-4 sm:px-0">
-        {/* Left Column: Metadata */}
-        <div className="lg:col-span-1 space-y-6">
-          <section className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-            <h2 className="flex items-center gap-2 font-bold text-gray-900 mb-6 pb-2 border-b border-gray-100">
-              <Building2 className="w-5 h-5 text-blue-600" />
-              General Info
-            </h2>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Contract Title
-                </label>
-                <div className="relative">
-                  <Type className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.contractTitle}
-                    onChange={(e) => setFormData({...formData, contractTitle: e.target.value})}
-                    placeholder="e.g. Software Development Agreement"
-                    className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Company Name
-                </label>
-                <div className="relative">
-                  <Building2 className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.companyName}
-                    onChange={(e) => setFormData({...formData, companyName: e.target.value})}
-                    placeholder="e.g. Acme Corp"
-                    className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Counterparty Email
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="email"
-                    value={formData.partyB_Email}
-                    onChange={(e) => setFormData({...formData, partyB_Email: e.target.value})}
-                    placeholder="client@example.com"
-                    className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-            <h2 className="flex items-center gap-2 font-bold text-gray-900 mb-6 pb-2 border-b border-gray-100">
-              <Calendar className="w-5 h-5 text-blue-600" />
-              Timeline
-            </h2>
-            
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Start Date
-                </label>
-                <input
-                  type="date"
-                  value={formData.startDate}
-                  onChange={(e) => setFormData({...formData, startDate: e.target.value})}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Deadline
-                </label>
-                <input
-                  type="date"
-                  value={formData.deadline}
-                  onChange={(e) => setFormData({...formData, deadline: e.target.value})}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm"
-                />
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-            <h2 className="flex items-center gap-2 font-bold text-gray-900 mb-6 pb-2 border-b border-gray-100">
-              <ListChecks className="w-5 h-5 text-blue-600" />
-              Key Details
-            </h2>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Summary
-                </label>
-                <textarea
-                  value={formData.summary}
-                  onChange={(e) => setFormData({...formData, summary: e.target.value})}
-                  rows={4}
-                  placeholder="Provide a brief overview of the contract..."
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm resize-none"
-                />
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm mt-6">
-            <h2 className="flex items-center gap-2 font-bold text-gray-900 mb-6 pb-2 border-b border-gray-100">
-              <IndianRupee className="w-5 h-5 text-blue-600" />
-              Finance Overview
-            </h2>
-            
-            <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Total Amount
-                </label>
-                <input
-                  type="number"
-                  value={finance.totalAmount}
-                  onChange={(e) => setFinance({...finance, totalAmount: Number(e.target.value)})}
-                  placeholder="0.00"
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 ml-1">
-                  Currency
-                </label>
-                <select
-                  value={finance.currency}
-                  onChange={(e) => setFinance({...finance, currency: e.target.value})}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none text-sm appearance-none"
-                >
-                  <option value="USD">USD ($)</option>
-                  <option value="EUR">EUR (€)</option>
-                  <option value="GBP">GBP (£)</option>
-                  <option value="INR">INR (₹)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-gray-900 text-sm flex items-center gap-2">
-                <Milestone className="w-4 h-4 text-blue-600" /> Payment Schedule
-              </h3>
-              <button 
-                onClick={() => setFinance(f => ({ ...f, milestones: [...f.milestones, { title: "", amount: 0, dueDate: "", isPaid: false }] }))}
-                className="text-xs bg-blue-50 text-blue-600 font-semibold px-2 py-1 rounded hover:bg-blue-100 flex items-center gap-1"
-              >
-                <PlusIcon className="w-3 h-3" /> Add
-              </button>
-            </div>
-            
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="h-[32rem] rounded-[1.75rem] bg-hv-card" />
             <div className="space-y-3">
-              {finance.milestones.length === 0 ? (
-                <p className="text-xs text-center text-gray-400 py-4 bg-gray-50 rounded-lg border border-dashed border-gray-200">No milestones added yet.</p>
-              ) : (
-                finance.milestones.map((m, idx) => (
-                  <div key={idx} className="p-3 bg-gray-50 rounded-xl border border-gray-200 flex flex-col gap-2 relative group">
-                    <button 
-                      onClick={() => setFinance(f => ({...f, milestones: f.milestones.filter((_, i) => i !== idx)}))}
-                      className="absolute top-2 right-2 p-1 text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <Trash className="w-3.5 h-3.5" />
-                    </button>
-                    <div>
-                      <input 
-                        type="text" 
-                        value={m.title} 
-                        onChange={e => {
-                          const newM = [...finance.milestones];
-                          newM[idx].title = e.target.value;
-                          setFinance({...finance, milestones: newM});
-                        }}
-                        placeholder="Milestone Title" 
-                        className="w-[90%] bg-transparent border-b border-gray-300 text-sm font-semibold outline-none focus:border-blue-500 pb-1"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 mt-1 cursor-text sm:grid-cols-2">
-                      <div className="flex items-center gap-1 bg-white border border-gray-200 px-2 py-1.5 rounded-lg">
-                        <span className="text-xs text-gray-500 font-medium w-full max-w-[20px] truncate">{finance.currency === "INR" ? "₹" : finance.currency === "GBP" ? "£" : finance.currency === "EUR" ? "€" : "$"}</span>
-                        <input 
-                          type="number" 
-                          value={m.amount}
-                          onChange={e => {
-                            const newM = [...finance.milestones];
-                            newM[idx].amount = Number(e.target.value);
-                            setFinance({...finance, milestones: newM});
-                          }}
-                          className="w-full text-sm outline-none bg-transparent"
-                        />
-                      </div>
-                      <input 
-                        type="date" 
-                        value={m.dueDate}
-                        onChange={e => {
-                          const newM = [...finance.milestones];
-                          newM[idx].dueDate = e.target.value;
-                          setFinance({...finance, milestones: newM});
-                        }}
-                        className="text-xs bg-white border border-gray-200 px-2 py-1.5 rounded-lg outline-none focus:border-blue-500"
-                      />
-                    </div>
+              <div className="h-72 rounded-[1.75rem] bg-hv-card" />
+              <div className="h-56 rounded-[1.75rem] bg-hv-card" />
+            </div>
+          </div>
+        </div>
+      </PageShell>
+    );
+
+  if (loadError)
+    return (
+      <PageShell>
+        {backLink}
+        <section className={`${tile} flex flex-col items-center py-14 text-center`}>
+          <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
+            <AlertTriangle className="size-6 text-hv-red" />
+          </div>
+          <h1 className="mt-5 text-2xl font-normal tracking-[-0.04em] text-hv-ink">Couldn&apos;t open the editor.</h1>
+          <p className="mt-1 text-[15px] text-hv-sub">{loadError}</p>
+          <Link href={backHref} className={`${btnLine} mt-6`}>
+            Back to draft
+          </Link>
+        </section>
+      </PageShell>
+    );
+
+  const showErr = (k: keyof Details) => (triedSave ? errors[k] : undefined);
+  const saveLabel = saving ? "Saving…" : "Save changes";
+
+  /* --------------------------------- Page ---------------------------------- */
+  return (
+    <PageShell>
+      <header className="space-y-5">
+        {backLink}
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <p className={`${chip} gap-2`}>
+              <span className={`size-2 rounded-full ${dirty ? "bg-hv-brand" : "bg-hv-muted"}`} />
+              {dirty ? "Unsaved changes" : "Editing draft"}
+            </p>
+            <h1 className={`mt-4 break-words ${pageTitle}`}>{details.contractTitle.trim() || "Untitled contract"}</h1>
+            <p className="mt-2 text-[15px] text-hv-sub">Only you can see this draft until you send it for review.</p>
+          </div>
+          <div className="hidden shrink-0 gap-2 md:flex">
+            <Link href={backHref} className={btnLine}>
+              Cancel
+            </Link>
+            <button type="button" onClick={handleSave} disabled={saving || !dirty} className={btnInk}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {saveLabel}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        {/* ------------------------------ Document ------------------------------ */}
+        <section className={`${tile} order-2 flex flex-col p-3 sm:p-4 lg:order-1`} aria-labelledby="doc-title">
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center gap-2 px-2 pb-3 pt-2 sm:px-3">
+            <h2 id="doc-title" className="mr-auto text-xl font-medium tracking-[-0.03em] text-hv-ink">
+              Contract text
+            </h2>
+            <div className="flex gap-1 rounded-full bg-hv-chip p-1" role="tablist" aria-label="Editor view">
+              {(["write", "preview"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v}
+                  onClick={() => setView(v)}
+                  className={`h-9 rounded-full px-4 text-sm font-medium transition-colors ${focusRing} ${
+                    view === v ? "bg-hv-card text-hv-ink shadow-sm" : "text-hv-sub hover:text-hv-ink"
+                  }`}
+                >
+                  {v === "write" ? "Write" : "Preview"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {view === "write" && (sectionLines.length > 0 || blanks > 0) && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-hv-line px-2 py-3 sm:px-3">
+              {sectionLines.length > 0 && (
+                <select
+                  aria-label="Jump to section"
+                  value=""
+                  onChange={(e) => {
+                    const sec = sectionLines[Number(e.target.value)];
+                    if (sec) selectInEditor(sec.at, sec.at);
+                  }}
+                  className={`h-9 max-w-[14rem] cursor-pointer rounded-full bg-hv-chip px-4 text-sm font-medium text-hv-ink outline-none transition-colors hover:bg-hv-line ${focusRing}`}
+                >
+                  <option value="" disabled>
+                    Jump to section…
+                  </option>
+                  {sectionLines.map((sec, i) => (
+                    <option key={sec.at} value={i}>
+                      {sec.text.charAt(0) + sec.text.slice(1).toLowerCase()}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {blanks > 0 && (
+                <button
+                  type="button"
+                  onClick={nextBlank}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full bg-hv-blue-soft px-4 text-sm font-medium text-hv-blue transition-colors hover:bg-hv-blue/15 ${focusRing}`}
+                >
+                  <ArrowDown className="size-4" />
+                  Next blank
+                  <span className="tabular-nums opacity-70">{blanks}</span>
+                </button>
+              )}
+              <p className="ml-auto hidden text-sm text-hv-muted sm:block">
+                {blanks > 0 ? "Select a blank and type over it." : "CAPS lines become section headings."}
+              </p>
+            </div>
+          )}
+
+          {view === "write" ? (
+            <div className="relative rounded-2xl bg-hv-paper ring-1 ring-hv-line transition-shadow focus-within:bg-white focus-within:ring-2 focus-within:ring-hv-brand">
+              <div ref={layerRef} aria-hidden="true" className={`${editorText} pointer-events-none absolute inset-0 text-hv-body`}>
+                <Highlights text={details.contractContent} />
+              </div>
+              <textarea
+                ref={taRef}
+                value={details.contractContent}
+                onChange={(e) => set("contractContent", e.target.value)}
+                aria-label="Contract text"
+                placeholder={"SCOPE OF SERVICES\n\n1. Describe what will be delivered…"}
+                spellCheck={false}
+                className={`${editorText} relative block min-h-[28rem] w-full resize-none overflow-hidden bg-transparent text-transparent caret-hv-ink outline-none placeholder:text-hv-muted selection:bg-hv-brand/20 selection:text-transparent`}
+              />
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-hv-chip p-2 sm:p-6">
+              <div className="mx-auto min-h-[28rem] max-w-[52rem] rounded-[1.25rem] bg-white px-5 pb-10 pt-8 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-12 sm:py-14">
+                {!details.contractContent.trim() ? (
+                  <p className="py-20 text-center text-[15px] text-hv-muted">Nothing to preview yet. Write something first.</p>
+                ) : structured ? (
+                  <ContractPaper
+                    doc={doc}
+                    kicker={details.companyName || undefined}
+                    logo={meta.logo}
+                    fieldLabel={fieldLabel}
+                    onBlank={(key) => {
+                      const at = details.contractContent.search(new RegExp(`\\[MISSING:\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\]`));
+                      if (at >= 0) selectInEditor(at, details.contractContent.indexOf("]", at) + 1);
+                    }}
+                  />
+                ) : (
+                  <div className="prose prose-zinc max-w-none text-hv-body prose-headings:font-medium prose-headings:tracking-[-0.02em] prose-headings:text-hv-ink">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{details.contractContent}</ReactMarkdown>
                   </div>
-                ))
+                )}
+              </div>
+              {structured && blanks > 0 && (
+                <p className="mt-3 text-center text-sm text-hv-sub">Click a blue blank to fill it in.</p>
               )}
             </div>
-          </section>
-        </div>
+          )}
 
-        {/* Right Column: Main Content */}
-        <div className="lg:col-span-2">
-          <section className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm h-full flex flex-col">
-            <div className="flex items-center justify-between mb-6 pb-2 border-b border-gray-100">
-              <h2 className="flex items-center gap-2 font-bold text-gray-900">
-                <FileText className="w-5 h-5 text-blue-600" />
-                Contract Content
-              </h2>
-              <span className="text-[10px] font-bold bg-gray-100 text-gray-500 px-2 py-0.5 rounded tracking-tighter uppercase">
-                Markdown Supported
+          {/* Status line */}
+          <p className="flex flex-wrap gap-x-3 gap-y-1 px-2 pb-1 pt-3 text-sm tabular-nums text-hv-muted sm:px-3">
+            <span>{words.toLocaleString()} words</span>
+            {structured && <span>· {sectionLines.length} sections</span>}
+            {blanks > 0 ? (
+              <span className="text-hv-blue">
+                · {blanks} {blanks === 1 ? "blank" : "blanks"} left
               </span>
+            ) : (
+              details.contractContent.trim() && <span className="text-hv-green">· No blanks left</span>
+            )}
+          </p>
+        </section>
+
+        {/* ------------------------------ Sidebar ------------------------------- */}
+        <div className="order-1 space-y-3 lg:order-2">
+          <section className={tile} aria-labelledby="details-title">
+            <h2 id="details-title" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
+              Details
+            </h2>
+            <div className="mt-5 space-y-4">
+              <Field label="Title" error={showErr("contractTitle")}>
+                {(id) => (
+                  <input
+                    id={id}
+                    value={details.contractTitle}
+                    onChange={(e) => set("contractTitle", e.target.value)}
+                    placeholder="Website redesign agreement"
+                    className={inputClass}
+                  />
+                )}
+              </Field>
+              <Field label="Company">
+                {(id) => (
+                  <input id={id} value={details.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Acme Ltd" className={inputClass} />
+                )}
+              </Field>
+              <Field label="Other party's email" hint="They get the invite when you send it for review." error={showErr("partyB_Email")}>
+                {(id) => (
+                  <input
+                    id={id}
+                    type="email"
+                    value={details.partyB_Email}
+                    onChange={(e) => set("partyB_Email", e.target.value)}
+                    placeholder="name@company.com"
+                    className={inputClass}
+                  />
+                )}
+              </Field>
+              <Field label="Summary">
+                {(id) => (
+                  <textarea
+                    id={id}
+                    rows={4}
+                    value={details.summary}
+                    onChange={(e) => set("summary", e.target.value)}
+                    placeholder="A sentence or two on what this contract covers."
+                    className={`${inputClass} resize-y`}
+                  />
+                )}
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Starts">
+                  {(id) => <input id={id} type="date" value={details.startDate} onChange={(e) => set("startDate", e.target.value)} className={inputClass} />}
+                </Field>
+                <Field label="Deadline" error={showErr("deadline")}>
+                  {(id) => (
+                    <input
+                      id={id}
+                      type="date"
+                      min={details.startDate || undefined}
+                      value={details.deadline}
+                      onChange={(e) => set("deadline", e.target.value)}
+                      className={inputClass}
+                    />
+                  )}
+                </Field>
+              </div>
             </div>
-            
-            <textarea
-              value={formData.contractContent}
-              onChange={(e) => setFormData({...formData, contractContent: e.target.value})}
-              className="flex-1 w-full min-h-[600px] p-6 text-sm font-mono bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none resize-none leading-relaxed"
-              placeholder="# Project Scope..."
-            />
+          </section>
+
+          <section className={tile} aria-labelledby="money-title">
+            <h2 id="money-title" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
+              Payment
+            </h2>
+            <div className="mt-5 grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
+              <Field label="Total">
+                {(id) => (
+                  <input
+                    id={id}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={money.totalAmount}
+                    onChange={(e) => setMoney((m) => ({ ...m, totalAmount: e.target.value }))}
+                    placeholder="0"
+                    className={`${inputClass} tabular-nums`}
+                  />
+                )}
+              </Field>
+              <Field label="Currency">
+                {(id) => (
+                  <select id={id} value={money.currency} onChange={(e) => setMoney((m) => ({ ...m, currency: e.target.value }))} className={inputClass}>
+                    {SUPPORTED_CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </div>
+
+            <div className="mt-6 flex items-center justify-between">
+              <h3 className="text-[15px] font-medium text-hv-ink">Schedule</h3>
+              <button
+                type="button"
+                onClick={() => setMoney((m) => ({ ...m, milestones: [...m.milestones, { title: "", amount: "", dueDate: "", isPaid: false }] }))}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-hv-brand transition-colors hover:bg-hv-brand-soft ${focusRing}`}
+              >
+                <Plus className="size-4" /> Add payment
+              </button>
+            </div>
+
+            {money.milestones.length === 0 ? (
+              <p className="mt-3 rounded-2xl bg-hv-chip px-4 py-5 text-center text-sm text-hv-sub">
+                No payments yet. Split the total into milestones with due dates.
+              </p>
+            ) : (
+              <ol className="mt-3 space-y-2">
+                {money.milestones.map((m, i) => (
+                  <li key={i} className="rounded-2xl bg-hv-chip p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hv-card text-xs font-medium tabular-nums text-hv-sub">
+                        {i + 1}
+                      </span>
+                      <input
+                        value={m.title}
+                        onChange={(e) => setMilestone(i, { title: e.target.value })}
+                        placeholder={`Payment ${i + 1}`}
+                        aria-label={`Payment ${i + 1} name`}
+                        className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 text-[15px] font-medium text-hv-ink outline-none placeholder:text-hv-muted focus:bg-hv-card focus:ring-2 focus:ring-hv-brand"
+                      />
+                      {m.isPaid && <span className="rounded-full bg-hv-green-soft px-2 py-0.5 text-xs font-medium text-hv-green">Paid</span>}
+                      <button
+                        type="button"
+                        onClick={() => setMoney((x) => ({ ...x, milestones: x.milestones.filter((_, j) => j !== i) }))}
+                        aria-label={`Remove payment ${i + 1}`}
+                        className={`grid size-8 shrink-0 place-items-center rounded-full text-hv-muted transition-colors hover:bg-hv-red-soft hover:text-hv-red ${focusRing}`}
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <label className="flex items-center gap-1.5 rounded-xl bg-hv-card px-3 ring-1 ring-transparent focus-within:ring-2 focus-within:ring-hv-brand">
+                        <span className="text-sm text-hv-muted">{symbol}</span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          value={m.amount}
+                          onChange={(e) => setMilestone(i, { amount: e.target.value })}
+                          placeholder="0"
+                          aria-label={`Payment ${i + 1} amount`}
+                          className="h-10 w-full min-w-0 bg-transparent text-sm tabular-nums text-hv-ink outline-none"
+                        />
+                      </label>
+                      <input
+                        type="date"
+                        value={m.dueDate}
+                        onChange={(e) => setMilestone(i, { dueDate: e.target.value })}
+                        aria-label={`Payment ${i + 1} due date`}
+                        className="h-10 min-w-0 rounded-xl bg-hv-card px-3 text-sm text-hv-ink outline-none focus:ring-2 focus:ring-hv-brand"
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {money.milestones.length > 0 && (
+              <p className={`mt-3 text-sm ${total > 0 && Math.abs(scheduled - total) > 0.005 ? "text-hv-red" : "text-hv-sub"}`}>
+                Scheduled <span className="font-medium tabular-nums text-hv-ink">{fmt(scheduled)}</span>
+                {total > 0 && (
+                  <>
+                    {" "}of <span className="tabular-nums">{fmt(total)}</span>
+                    {Math.abs(scheduled - total) > 0.005 && ` · ${fmt(Math.abs(total - scheduled))} ${scheduled < total ? "left to schedule" : "over"}`}
+                  </>
+                )}
+              </p>
+            )}
           </section>
         </div>
       </div>
+
+      {/* Room so the last content isn't hidden behind the phone action bar. */}
+      <div className="h-[calc(4.5rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden="true" />
+
+      {/* Phone action bar (the app's bottom tabs are hidden on contract pages). */}
+      <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden">
+        <div className="flex items-center gap-1.5 rounded-full bg-hv-card/95 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)] ring-1 ring-hv-line backdrop-blur">
+          <Link href={backHref} className={`${btnLine} h-11 px-5 shadow-none`}>
+            Cancel
+          </Link>
+          <button type="button" onClick={handleSave} disabled={saving || !dirty} className={`${btnInk} h-11 flex-1`}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+            {saveLabel}
+          </button>
+        </div>
+      </div>
+
+      {toast}
+    </PageShell>
+  );
+}
+
+/** Label, input and an optional hint or error underneath. */
+function Field({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: (id: string) => React.ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={error ? "[&_input]:!bg-hv-red-soft/50 [&_input]:!ring-hv-red/60" : undefined}>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-hv-body">
+        {label}
+      </label>
+      {children(id)}
+      {error ? <p className="mt-1.5 text-sm text-hv-red">{error}</p> : hint && <p className="mt-1.5 text-sm text-hv-muted">{hint}</p>}
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   Bell,
   Sparkles,
   Settings,
+  LogOut,
   type LucideIcon,
 } from "lucide-react";
 
@@ -114,7 +115,8 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
 
           <button
             onClick={onClose}
-            className="p-1 md:hidden text-gray-700 hover:text-black transition"
+            aria-label="Close menu"
+            className="grid size-10 shrink-0 place-items-center rounded-full text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-950 md:hidden"
           >
             <X size={24} />
           </button>
@@ -123,23 +125,13 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
         {/* ================= WHEN LOGGED IN ================= */}
         <SignedIn>
           {/* User Profile Header */}
-          <div className="  rounded-xl p-4 mb-6 ">
-            <div className="flex items-center space-x-3">
-              <UserButton appearance={{ elements: { avatarBox: "h-10 w-10" } }} />
-              <div>
-                <p className="font-semibold text-gray-800">
-                  {user?.fullName || "User"}
-                </p>
-                <p className="text-gray-500 text-sm">
-                  {user?.primaryEmailAddress?.emailAddress}
-                </p>
-              </div>
+          <div className="mb-6 flex items-center gap-3 rounded-2xl bg-zinc-100 p-3">
+            <UserButton appearance={{ elements: { avatarBox: "h-10 w-10" } }} />
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-medium text-zinc-950">{user?.fullName || "User"}</p>
+              <p className="truncate text-sm text-zinc-500">{user?.primaryEmailAddress?.emailAddress}</p>
             </div>
           </div>
-
-          <h3 className="hidden md:block font-bold text-gray-700 mb-4 mt-2 border-t pt-4">
-            User Menu
-          </h3>
 
           <nav aria-label="Dashboard">
             <ul className="space-y-1">
@@ -165,10 +157,14 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
           </nav>
 
           {/* Logout Button: pinned to the bottom of the sidebar */}
-          <div className="mt-auto pt-8">
+          <div className="mt-auto border-t border-zinc-200 pt-4">
             <SignOutButton redirectUrl="/">
-              <button className="w-full border-red-600 border hover:bg-red-200 text-red-600 bg-red-50 py-2 rounded-lg transition">
-                Logout
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-full px-4 py-2.5 text-[15px] text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              >
+                <LogOut className="size-[18px] shrink-0" strokeWidth={1.75} />
+                Log out
               </button>
             </SignOutButton>
           </div>
@@ -177,13 +173,14 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
         {/* ================= WHEN LOGGED OUT ================= */}
         <SignedOut>
           <div className="mt-20 text-center">
-            <p className="text-gray-600 mb-4 font-medium">
-              Please login to access dashboard
-            </p>
+            <p className="mb-4 text-[15px] text-zinc-500">Log in to see your dashboard.</p>
 
             <SignInButton mode="modal">
-              <button className="w-full bg-blue-700 hover:bg-blue-800 text-white py-2 rounded-lg font-semibold transition">
-                Login
+              <button
+                type="button"
+                className="h-11 w-full rounded-full bg-[#014bac] text-[15px] font-medium text-white transition-colors hover:bg-[#003a87] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              >
+                Log in
               </button>
             </SignInButton>
           </div>
