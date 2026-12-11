@@ -94,7 +94,7 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
 
       {/* ================= SIDEBAR ================= */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 overflow-y-auto overscroll-contain bg-white p-6 transition-transform duration-300 ease-in-out
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-y-auto overscroll-contain bg-white p-6 transition-transform duration-300 ease-in-out
         ${isOpen ? "translate-x-0" : "-translate-x-full"}
         md:static md:h-full md:translate-x-0`}
       >
@@ -164,8 +164,8 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
             </ul>
           </nav>
 
-          {/* Logout Button */}
-          <div className="mt-8">
+          {/* Logout Button: pinned to the bottom of the sidebar */}
+          <div className="mt-auto pt-8">
             <SignOutButton redirectUrl="/">
               <button className="w-full border-red-600 border hover:bg-red-200 text-red-600 bg-red-50 py-2 rounded-lg transition">
                 Logout
