@@ -275,7 +275,7 @@ export default function EditDraftPage() {
             <div className="h-7 w-24 rounded-full bg-hv-card" />
             <div className="h-12 w-1/2 rounded-xl bg-hv-card" />
           </div>
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="h-[32rem] rounded-[1.75rem] bg-hv-card" />
             <div className="space-y-3">
               <div className="h-72 rounded-[1.75rem] bg-hv-card" />

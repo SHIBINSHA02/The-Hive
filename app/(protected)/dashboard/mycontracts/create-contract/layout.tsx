@@ -79,9 +79,11 @@ function Builder({ children }: { children: React.ReactNode }) {
       {isReview ? (
         children
       ) : (
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          <div className="rounded-[1.75rem] bg-hv-card p-5 sm:p-8">{children}</div>
-          <aside className="sticky top-6 hidden h-[calc(100dvh-3rem)] lg:block">
+        // Side by side only from xl: below that (sidebar + two columns) each half is too narrow to read,
+        // so the form gets the full width and the preview opens from the floating button instead.
+        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          <div className="min-w-0 rounded-[1.75rem] bg-hv-card p-5 sm:p-8">{children}</div>
+          <aside className="sticky top-6 hidden h-[calc(100dvh-3rem)] min-w-0 xl:block">
             <LivePreview />
           </aside>
           <MobilePreview />
@@ -180,7 +182,7 @@ function StartOver() {
   );
 }
 
-/** Below `lg` the preview opens in a sheet from a floating button. */
+/** Below `xl` the preview opens in a sheet from a floating button. */
 function MobilePreview() {
   const [open, setOpen] = useState(false);
 
@@ -192,7 +194,7 @@ function MobilePreview() {
   }, [open]);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         onClick={() => setOpen(true)}

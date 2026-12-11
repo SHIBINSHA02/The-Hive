@@ -125,10 +125,10 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[1.75rem] bg-hv-card">
-      <div className="flex items-center gap-2 border-b border-hv-line py-3 pl-5 pr-3 sm:pl-6">
+      <div className="flex flex-wrap items-center gap-2 border-b border-hv-line py-3 pl-5 pr-3 sm:pl-6">
         <div className="mr-auto min-w-0">
           <h2 className="text-[15px] font-medium text-hv-ink">Live preview</h2>
-          <p className="text-xs text-hv-muted">Click a highlighted blank to fill it in</p>
+          <p className="truncate text-xs text-hv-muted">Click a highlighted blank to fill it in</p>
         </div>
         {hasData &&
           (blanks > 0 ? (
@@ -157,7 +157,7 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
         )}
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-hv-chip p-3 sm:p-5">
+      <div ref={scrollRef} className="@container min-h-0 flex-1 overflow-y-auto bg-hv-chip p-2.5 sm:p-4">
         {!hasData ? (
           <div className="grid h-full min-h-80 place-items-center rounded-2xl bg-hv-card p-8 text-center">
             <div>
@@ -169,7 +169,7 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
             </div>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-[46rem] rounded-xl bg-white px-6 py-9 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] sm:px-10 sm:py-12">
+          <div className="mx-auto w-full max-w-[46rem] rounded-xl bg-white px-5 py-7 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] @md:px-8 @md:py-10 @2xl:px-12 @2xl:py-12">
             <ContractPaper
               doc={doc}
               compact

@@ -151,7 +151,7 @@ export default function StepFivePage() {
                     <button
                       type="button"
                       onClick={() => showClauseInPreview(c.id)}
-                      className={`mt-4 hidden h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-hv-brand hover:bg-hv-brand-soft lg:inline-flex ${focusRing}`}
+                      className={`mt-4 hidden h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-hv-brand hover:bg-hv-brand-soft xl:inline-flex ${focusRing}`}
                     >
                       <Eye className="size-4" /> See it in the preview
                     </button>
