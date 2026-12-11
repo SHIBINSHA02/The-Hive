@@ -6,7 +6,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ChevronLeft, ArrowRight } from "lucide-react";
 import { btnInk, btnLine } from "@/components/contract/ui";
 import { useContract } from "../_context/ContractContext";
 import { builderHref, REVIEW_INDEX, useStepGuard, useStepStatus } from "./useStepStatus";
@@ -66,28 +66,30 @@ export function StepShell({ index, children }: { index: number; children: ReactN
 
         <div className="flex flex-col gap-4">{children}</div>
 
-        <footer className="flex flex-col-reverse gap-3 border-t border-hv-line pt-6 sm:flex-row sm:items-center sm:justify-between">
-          {index === 0 ? (
-            <Link href="/dashboard/mycontracts/create-contract" className={btnLine}>
-              <ArrowLeft className="size-4" /> Templates
-            </Link>
-          ) : (
-            <Link href={builderHref(contractType, index - 1)} className={btnLine}>
-              <ArrowLeft className="size-4" /> Back
-            </Link>
+        {/* Phones: one row, round Back + wide Continue (the "fields left" note sits above). */}
+        <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hv-line pt-5 sm:flex-nowrap sm:justify-between sm:pt-6">
+          {left.length > 0 && (
+            <p
+              className={`w-full text-center text-sm sm:order-2 sm:ml-auto sm:w-auto sm:text-right ${showErrors ? "text-hv-red" : "text-hv-muted"}`}
+              aria-live="polite"
+            >
+              {left.length} required {left.length === 1 ? "field" : "fields"} left
+            </p>
           )}
-
-          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-4">
-            {left.length > 0 && (
-              <p className={`text-center text-sm ${showErrors ? "text-hv-red" : "text-hv-muted"}`} aria-live="polite">
-                {left.length} required {left.length === 1 ? "field" : "fields"} left
-              </p>
-            )}
-            <button type="button" onClick={onContinue} className={btnInk}>
-              {isLast ? "Review contract" : `Continue to ${steps[index + 1]?.title ?? "next step"}`}
-              <ArrowRight className="size-4" />
-            </button>
-          </div>
+          <Link
+            href={index === 0 ? "/dashboard/mycontracts/create-contract" : builderHref(contractType, index - 1)}
+            aria-label={index === 0 ? "Back to templates" : "Back"}
+            className={`${btnLine} w-12 shrink-0 px-0 sm:order-1 sm:w-auto sm:px-6`}
+          >
+            <ChevronLeft className="size-[1.125rem]" strokeWidth={2.25} />
+            <span className="hidden sm:inline">{index === 0 ? "Templates" : "Back"}</span>
+          </Link>
+          <button type="button" onClick={onContinue} className={`${btnInk} min-w-0 flex-1 px-4 sm:order-3 sm:flex-none sm:px-6`}>
+            <span className="truncate">
+              {isLast ? "Review contract" : <>Continue<span className="hidden sm:inline"> to {steps[index + 1]?.title ?? "next step"}</span></>}
+            </span>
+            <ArrowRight className="size-4 shrink-0" />
+          </button>
         </footer>
       </div>
     </ShowErrorsContext.Provider>

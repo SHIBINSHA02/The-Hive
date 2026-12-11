@@ -59,15 +59,19 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
       {/* The menu opens from "More" in the bottom nav (components/BottomNav.tsx), or from the button here
           on pages without the bottom nav. */}
       <div className="fixed top-0 left-0 right-0 h-16 bg-white flex items-center justify-between px-4 z-30 md:hidden">
-        <Link href="/" className="flex items-center">
-          <Image
-            src="/whiteBG.svg"
-            alt="The Hive Logo"
-            width={120}
-            height={34}
-            className="object-contain"
-          />
-        </Link>
+        <div className="flex min-w-0 items-center gap-2.5">
+          {/* Pages put their back button here on phones (BackLink in components/contract/ui.tsx). */}
+          <div id="mobile-back-slot" className="flex empty:hidden" />
+          <Link href="/" className="flex items-center">
+            <Image
+              src="/whiteBG.svg"
+              alt="The Hive Logo"
+              width={120}
+              height={34}
+              className="object-contain"
+            />
+          </Link>
+        </div>
         {onOpenMenu && (
           <button
             type="button"

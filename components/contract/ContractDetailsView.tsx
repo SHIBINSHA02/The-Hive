@@ -18,7 +18,6 @@ import remarkGfm from "remark-gfm";
 import { Contract, Financial, FinanceMilestone } from "@/types/contract";
 import type { ConversationType } from "@/types/conversation";
 import {
-  ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
@@ -38,7 +37,7 @@ import {
 } from "lucide-react";
 import { Money } from "@/components/preferences/PreferencesProvider";
 import { getStage, getStatusLabel, formatDate, daysUntil, initials } from "@/components/dashboard/contractStatus";
-import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile } from "./ui";
+import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
 
 /** A page-level action (Edit, Send for review, Delete, ...). Rendered as header buttons on larger
  *  screens and as the bottom action bar + "More" sheet on phones. */
@@ -203,17 +202,7 @@ function ContractDetailsViewInner({
     else a.onClick?.();
   };
 
-  const backLink = (
-    <Link
-      href={backHref}
-      className={`inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink ${focusRing}`}
-    >
-      <span className="grid size-9 place-items-center rounded-full bg-hv-card">
-        <ArrowLeft className="size-4" />
-      </span>
-      {backLabel}
-    </Link>
-  );
+  const backLink = <BackLink href={backHref} label={backLabel} />;
 
   if (loading)
     return (

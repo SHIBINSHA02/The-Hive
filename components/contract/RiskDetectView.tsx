@@ -5,11 +5,10 @@
 
 import { useEffect, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
-import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, Copy, FileSearch, Loader2, Play } from "lucide-react";
-import { PageShell, btnInk, chip, fillMin, focusRing, pageTitle, tile } from "./ui";
+import { AlertTriangle, Check, ChevronDown, Copy, FileSearch, Loader2, Play } from "lucide-react";
+import { PageShell, btnInk, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
 import type { Contract } from "@/types/contract";
 
 type Side = "Client" | "Contractor";
@@ -186,15 +185,7 @@ export default function RiskDetectView() {
 
   const hasContent = !!contract?.contractContent;
 
-  const backLink = (
-    <Link
-      href={backHref}
-      className={`inline-flex items-center gap-2 rounded-full text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink ${focusRing}`}
-    >
-      <ArrowLeft className="size-4" />
-      Back to contract
-    </Link>
-  );
+  const backLink = <BackLink href={backHref} label="Back to contract" />;
 
   if (fetchLoading)
     return (

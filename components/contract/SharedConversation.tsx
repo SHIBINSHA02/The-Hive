@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Plus, Send, MessageSquare } from "lucide-react";
-import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle } from "./ui";
+import { Plus, Send, MessageSquare } from "lucide-react";
+import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, BackLink } from "./ui";
 import type { ConversationType, ConversationThread } from "@/types/conversation";
 
 export default function ContractConversationPage() {
@@ -195,15 +194,7 @@ export default function ContractConversationPage() {
   const roleName = (role?: string) =>
     role === "owner" ? "Owner" : role === "partyB" ? "Party B" : role ? role.charAt(0).toUpperCase() + role.slice(1) : "";
 
-  const backLink = (
-    <Link
-      href={backPath}
-      className={`inline-flex items-center gap-2 rounded-full text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink ${focusRing}`}
-    >
-      <ArrowLeft className="size-4" />
-      Back to contract
-    </Link>
-  );
+  const backLink = <BackLink href={backPath} label="Back to contract" />;
 
   const inputCls =
     "w-full rounded-full bg-hv-chip px-4 py-2.5 text-[15px] text-hv-ink outline-none placeholder:text-hv-muted focus:bg-white focus:outline-2 focus:outline-hv-brand";

@@ -9,11 +9,10 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useParams, usePathname } from "next/navigation";
-import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ReactDiffViewer, { DiffMethod } from "react-diff-viewer-continued";
-import { AlertTriangle, AlignLeft, ListOrdered, ArrowLeft, Check, ChevronDown, Download, FileText, GitCompare, History, Loader2 } from "lucide-react";
+import { AlertTriangle, AlignLeft, ListOrdered, Check, ChevronDown, Download, FileText, GitCompare, History, Loader2 } from "lucide-react";
 import { Money } from "@/components/preferences/PreferencesProvider";
 import { formatDate, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
 import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
@@ -23,7 +22,7 @@ import { ContractPaper } from "./ContractPaper";
 import { ContractOutline } from "./ContractOutline";
 import { ContractPdfViewer } from "./ContractPdfViewer";
 import { parseContract } from "./parseContract";
-import { PageShell, chip, focusRing, tile, useToast } from "./ui";
+import { PageShell, chip, focusRing, tile, useToast, BackLink } from "./ui";
 
 // useSearchParams (Document/Changes in the URL) needs a Suspense boundary in the App Router.
 export default function DocumentView() {
@@ -157,17 +156,7 @@ function DocumentPage() {
     [showToast]
   );
 
-  const backLink = (
-    <Link
-      href={backHref}
-      className={`inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink ${focusRing}`}
-    >
-      <span className="grid size-9 place-items-center rounded-full bg-hv-card">
-        <ArrowLeft className="size-4" />
-      </span>
-      Back to contract
-    </Link>
-  );
+  const backLink = <BackLink href={backHref} label="Back to contract" />;
 
   if (loading)
     return (

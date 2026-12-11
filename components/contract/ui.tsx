@@ -1,8 +1,10 @@
 // components/contract/ui.tsx
 // Shared look for the contract pages (view, negotiation editor, risk check), matching the other
 // dashboard pages (My contracts, Requests): same page shell, width, header, tiles and pill buttons.
-import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { AlertTriangle, CheckCircle2, ChevronLeft, X } from "lucide-react";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
 
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand";
@@ -97,4 +99,51 @@ export function useToast() {
   );
 
   return { toast, showToast: (kind: "success" | "error", message: string) => setT({ kind, message }) };
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Back link. On phones it moves into the fixed top bar (components/Sidebar.tsx, #mobile-back-slot) as a
+ * round arrow next to the logo, so it doesn't take a row of its own; from md up it's "← Back to …" above
+ * the page.
+ * ---------------------------------------------------------------------------------------------- */
+const PHONE = "(max-width: 767px)";
+function usePhone() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(PHONE);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(PHONE).matches,
+    () => false
+  );
+}
+
+export function BackLink({ href, label = "Back" }: { href: string; label?: string }) {
+  const phone = usePhone();
+  const slot = phone ? document.getElementById("mobile-back-slot") : null;
+  if (slot) {
+    // The top bar sits outside .hive-site, so plain zinc colours (same as its menu button).
+    return createPortal(
+      <Link
+        href={href}
+        aria-label={label}
+        className="grid size-9 place-items-center rounded-full bg-zinc-100 text-zinc-800 transition-colors hover:bg-zinc-200 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-zinc-950"
+      >
+        <ChevronLeft className="size-5" strokeWidth={2.25} />
+      </Link>,
+      slot
+    );
+  }
+  return (
+    <Link
+      href={href}
+      className={`hidden h-10 w-fit items-center gap-2 rounded-full pr-3 text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink md:inline-flex ${focusRing}`}
+    >
+      <span className="grid size-9 place-items-center rounded-full bg-hv-card">
+        <ChevronLeft className="size-[1.125rem]" strokeWidth={2.25} />
+      </span>
+      {label}
+    </Link>
+  );
 }
