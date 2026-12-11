@@ -1,284 +1,414 @@
 "use client";
 
-import React, { useState, useMemo, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+// Review: the last step of the builder. The whole contract as one readable document with a
+// contents list, and a side panel with the deal at a glance, what's still missing, the logo,
+// and Save / Download PDF. Every blank in the document links to the field that fills it.
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, ArrowRight, CheckCircle2, Download, Loader2, Pencil, Save, X } from "lucide-react";
+import { ContractPaper } from "@/components/contract/ContractPaper";
+import { parseContract } from "@/components/contract/parseContract";
+import { LogoUpload, focusRing } from "@/components/contract/ui";
+import { initials } from "@/components/dashboard/contractStatus";
+import { formatCurrency } from "@/lib/currency";
 import { useContract } from "../_context/ContractContext";
-import {
-  Loader2,
-  FileText,
-  ChevronLeft,
-  Download,
-  CheckCircle,
-  Save,
-  ImagePlus,
-  Printer,
-  ShieldCheck,
-  Eye,
-  ArrowLeftRight
-} from "lucide-react";
-import { ContractDocument } from "./_components/ContractDocument";
+import { builderHref, clauseTitle, fieldHref, useStepStatus } from "../_components/useStepStatus";
 
-export default function PreviewPage() {
+type Toast = { kind: "success" | "error"; message: string } | null;
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function parseDay(s?: string) {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+const fmtDay = (s?: string) =>
+  parseDay(s)?.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) ?? (s || "Not set");
+
+const btn = `inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+
+export default function ReviewPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const type = searchParams.get("type");
+  const { contractType: type, template, formData, selectedClauses, resetForm, updateField } = useContract();
+  const { missing, steps } = useStepStatus();
 
-  const { template, formData, selectedClauses, resetForm, updateField } = useContract();
-  const [isProcessing, setIsProcessing] = React.useState(false);
-  const [refId, setRefId] = React.useState("");
+  const [busy, setBusy] = useState<null | "save" | "pdf">(null);
+  const [toast, setToast] = useState<Toast>(null);
+  const [refId, setRefId] = useState("");
+  const [activeSection, setActiveSection] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    setRefId(Math.random().toString(36).substring(7).toUpperCase());
-  }, []);
+  useEffect(() => setRefId(Math.random().toString(36).slice(2, 8).toUpperCase()), []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  const fullContractText = useMemo(() => {
-    if (!template) return "";
-    return template.generateContract({
-      placeholderValues: formData,
-      selectedOptionalClauses: selectedClauses,
-      isDraft: true,
-    });
-  }, [template, formData, selectedClauses]);
+  const text = useMemo(
+    () => template.generateContract({ placeholderValues: formData, selectedOptionalClauses: selectedClauses, isDraft: true }),
+    [template, formData, selectedClauses]
+  );
+  const doc = useMemo(() => parseContract(text), [text]);
+
+  const fieldLabel = (key: string) => String(template.contractPlaceholders[key]?.label ?? key).replace(/\s*\(optional\)\s*$/i, "");
+  const required = missing.flatMap((keys) => keys);
+  const optionalBlanks = new Set(Array.from(text.matchAll(/\[MISSING:\s*([^\]]+?)\s*\]/g), (m) => m[1]).filter((k) => !required.includes(k)));
+  const ready = required.length === 0;
+  const blanksIn = (id: string) => {
+    const s = doc.sections.find((x) => x.id === id);
+    return s ? (JSON.stringify(s).match(/\[MISSING:/g) || []).length : 0;
+  };
+
+  // Highlight the section being read in the contents list.
+  useEffect(() => {
+    const root = document.getElementById("app-main");
+    const els = doc.sections.map((s) => document.getElementById(s.id)).filter((e): e is HTMLElement => !!e);
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (hit) setActiveSection(hit.target.id);
+      },
+      { root, rootMargin: "-15% 0px -70% 0px" }
+    );
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [doc]);
+
+  const goToBlank = (key: string) => {
+    const href = fieldHref(type, steps, key);
+    if (href) router.push(href);
+  };
 
   const handleDownloadPDF = async () => {
-    setIsProcessing(true);
+    setBusy("pdf");
     try {
       const response = await fetch("/api/contract/generate-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contractType: type, formData, selectedClauses }),
       });
-
       if (!response.ok) throw new Error("Failed to assemble PDF content.");
       const { fullText, title } = await response.json();
 
       const element = document.createElement("div");
       element.innerHTML = `
         <div style="font-family: 'Times New Roman', serif; padding: 60px; line-height: 1.6; color: black; background: white;">
-          <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 40px; font-size: 24px;">${title}</h1>
-          <div style="white-space: pre-wrap; font-size: 14px;">${fullText}</div>
+          <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 40px; font-size: 24px;">${escapeHtml(title)}</h1>
+          <div style="white-space: pre-wrap; font-size: 14px;">${escapeHtml(fullText)}</div>
         </div>
       `;
-
-      const opt = {
-        margin: 0,
-        filename: `${title.replace(/\s+/g, "_")}_Final.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: { scale: 2, letterRendering: true },
-        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' as const }
-      };
-
-      const html2pdf = (await import('html2pdf.js')).default;
-      await html2pdf().set(opt).from(element).save();
+      const html2pdf = (await import("html2pdf.js")).default;
+      await html2pdf()
+        .set({
+          margin: 0,
+          filename: `${title.replace(/\s+/g, "_")}_Final.pdf`,
+          image: { type: "jpeg" as const, quality: 0.98 },
+          html2canvas: { scale: 2, letterRendering: true },
+          jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
+        })
+        .from(element)
+        .save();
+      setToast({ kind: "success", message: "PDF downloaded." });
     } catch (error) {
       console.error("PDF Error:", error);
+      setToast({ kind: "error", message: "Couldn't make the PDF. Please try again." });
     } finally {
-      setIsProcessing(false);
+      setBusy(null);
     }
   };
 
-  const handleSaveToDatabase = async () => {
-    setIsProcessing(true);
+  const handleSave = async () => {
+    setBusy("save");
     try {
       const response = await fetch("/api/contract/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contractType: type, formData, selectedClauses }),
       });
-      if (response.ok) {
-        resetForm();
-        router.push("/dashboard/mycontracts?status=created");
-      } else {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to save to database");
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "Couldn't save the contract.");
       }
-    } catch (error: any) {
+      resetForm();
+      router.push("/dashboard/mycontracts?status=created");
+    } catch (error) {
       console.error(error);
-      alert(`Save Error: ${error.message}`);
-    } finally {
-      setIsProcessing(false);
+      setToast({ kind: "error", message: error instanceof Error ? error.message : "Couldn't save the contract." });
+      setBusy(null);
     }
   };
 
-  if (!template) return null;
+  // ---------- at-a-glance data ----------
+  const amount = parseFloat((formData.PAYMENT_AMOUNT || "").replace(/[^0-9.]/g, ""));
+  const currency = formData.PAYMENT_CURRENCY || "USD";
+  const value = Number.isFinite(amount) ? formatCurrency(amount, currency) : null;
+  const schedule = formData.PAYMENT_SCHEDULE || "";
+  const payments = schedule.includes("| Date | Amount |")
+    ? schedule
+        .split("\n")
+        .filter((l) => /^\|\s*\d{4}-/.test(l))
+        .map((l) => l.split("|").map((c) => c.trim()).filter(Boolean))
+    : [];
+  const start = parseDay(formData.START_DATE);
+  const end = parseDay(formData.END_DATE);
+  const days = start && end ? Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1 : null;
+  const pages = Math.max(1, Math.round(doc.words / 450));
+  const title = formData.AGREEMENT_TITLE?.trim() || template.templateConfig.name;
 
   return (
-    <div className="text-slate-900 selection:bg-blue-100 overflow-x-hidden">
-      {/* --- REFINED TOP NAVIGATION --- */}
-      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-[1600px] mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => router.back()}
-              className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <div className="h-6 w-px bg-slate-200" />
-            <div className="flex flex-col">
-              <h1 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <FileText className="h-4 w-4 text-blue-600" />
-                Review Instrument
-              </h1>
-              <span className="text-[10px] text-slate-500 font-medium uppercase tracking-tighter">
-                {template.templateConfig.name}
-              </span>
-            </div>
-          </div>
+    <>
+      {/* ---------- TOOLBAR ---------- */}
+      <div className="sticky top-3 z-20 flex flex-wrap items-center gap-3 rounded-[1.75rem] bg-hv-card/90 p-3 pl-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md sm:flex-nowrap">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-medium text-hv-ink">{title}</p>
+          <p className="truncate text-sm text-hv-sub">
+            {template.templateConfig.name} · about {pages} {pages === 1 ? "page" : "pages"}
+            {refId && <> · Ref {refId}</>}
+          </p>
+        </div>
+        {ready ? (
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-hv-green-soft px-3 py-1.5 text-sm font-medium text-hv-green md:inline-flex">
+            <CheckCircle2 className="size-4" /> Ready to save
+          </span>
+        ) : (
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-hv-blue-soft px-3 py-1.5 text-sm font-medium text-hv-blue md:inline-flex">
+            <AlertTriangle className="size-4" /> {required.length} required left
+          </span>
+        )}
+        <div className="flex w-full gap-2 sm:w-auto">
+          <button
+            type="button"
+            onClick={handleDownloadPDF}
+            disabled={busy !== null}
+            className={`${btn} flex-1 bg-hv-chip text-hv-ink hover:bg-hv-line sm:flex-none`}
+          >
+            {busy === "pdf" ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+            PDF
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!ready || busy !== null}
+            title={ready ? undefined : "Fill in the required fields first"}
+            className={`${btn} flex-[2] bg-hv-brand px-5 text-white hover:bg-hv-brand-deep sm:flex-none`}
+          >
+            {busy === "save" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+            {busy === "save" ? "Saving…" : "Save contract"}
+          </button>
+        </div>
+      </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleSaveToDatabase}
-              disabled={isProcessing}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 border border-slate-200 transition-all disabled:opacity-50"
-            >
-              <Save className="h-3.5 w-3.5" />
-              Save Draft
-            </button>
-            <button
-              onClick={handleDownloadPDF}
-              disabled={isProcessing}
-              className="flex items-center gap-2 px-6 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-all shadow-lg shadow-slate-200 disabled:opacity-50"
-            >
-              {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
-              Export PDF
-            </button>
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[13rem_minmax(0,1fr)_21rem]">
+        {/* ---------- CONTENTS ---------- */}
+        <nav aria-label="Contents" className="sticky top-24 hidden max-h-[calc(100dvh-7.5rem)] overflow-y-auto py-2 2xl:block">
+          <p className="px-3 pb-2 text-xs font-medium uppercase tracking-[0.12em] text-hv-muted">Contents</p>
+          <ol className="space-y-0.5">
+            {doc.sections.map((s) => {
+              const n = blanksIn(s.id);
+              const active = s.id === activeSection;
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${focusRing} ${
+                      active ? "bg-hv-card font-medium text-hv-ink" : "text-hv-sub hover:text-hv-ink"
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                    {n > 0 && <span className="size-1.5 shrink-0 rounded-full bg-hv-blue" aria-label={`${n} blanks`} />}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        {/* ---------- DOCUMENT ---------- */}
+        <div className="order-2 min-w-0 xl:order-none">
+          <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-6 py-12 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
+            <ContractPaper
+              doc={doc}
+              kicker={template.templateConfig.name}
+              logo={formData.COMPANY_LOGO || undefined}
+              meta={refId ? `Ref ${refId}` : undefined}
+              fieldLabel={fieldLabel}
+              onBlank={goToBlank}
+            />
           </div>
         </div>
-      </header>
 
-      <div className="max-w-[1600px] mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-[250px_1fr_250px] xl:grid-cols-[300px_1fr_300px] gap-8 xl:gap-10 min-h-[calc(100vh-64px)]">
-
-        {/* --- LEFT SIDEBAR: PROPERTIES --- */}
-        <aside className="hidden lg:block space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-8">
-            <div>
-              <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-4">Branding</h3>
-              <div className="relative group aspect-square rounded-xl bg-slate-50 border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden transition-all hover:border-blue-400">
-                {formData.COMPANY_LOGO ? (
-                  <>
-                    <img src={formData.COMPANY_LOGO} alt="Branding" className="w-full h-full object-contain p-4" />
-                    <button
-                      onClick={() => updateField("COMPANY_LOGO", "")}
-                      className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold"
-                    >
-                      Remove Logo
-                    </button>
-                  </>
-                ) : (
-                  <label className="flex flex-col items-center gap-2 cursor-pointer">
-                    <ImagePlus className="h-6 w-6 text-slate-300" />
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Add Logo</span>
-                    <input
-                      type="file" className="hidden" accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onloadend = () => updateField("COMPANY_LOGO", reader.result as string);
-                          reader.readAsDataURL(file);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
+        {/* ---------- SIDE PANEL ---------- */}
+        <aside className="order-1 flex flex-col gap-3 xl:sticky xl:top-24 xl:order-none xl:max-h-[calc(100dvh-7.5rem)] xl:overflow-y-auto">
+          {/* What's missing */}
+          <section className={`rounded-[1.75rem] p-5 ${ready ? "bg-hv-green-soft" : "bg-hv-card"}`}>
+            {ready ? (
+              <div className="flex gap-3">
+                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-hv-green" />
+                <div>
+                  <h2 className="text-[15px] font-medium text-hv-ink">Everything required is filled in</h2>
+                  <p className="mt-0.5 text-sm text-hv-sub">
+                    Saving adds it to My contracts, where you can invite the other side.
+                    {optionalBlanks.size > 0 && ` ${optionalBlanks.size} optional ${optionalBlanks.size === 1 ? "field is" : "fields are"} still blank.`}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <h2 className="text-[15px] font-medium text-hv-ink">
+                  {required.length} required {required.length === 1 ? "field" : "fields"} to go
+                </h2>
+                <ul className="mt-2 -mx-2">
+                  {required.slice(0, 5).map((key) => (
+                    <li key={key}>
+                      <Link
+                        href={fieldHref(type, steps, key) ?? "#"}
+                        className={`group flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-hv-chip ${focusRing}`}
+                      >
+                        <span className="size-1.5 shrink-0 rounded-full bg-hv-blue" />
+                        <span className="min-w-0 flex-1 truncate text-hv-ink">{fieldLabel(key)}</span>
+                        <ArrowRight className="size-3.5 text-hv-muted transition-transform group-hover:translate-x-0.5" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {required.length > 5 && <p className="mt-1 text-sm text-hv-muted">and {required.length - 5} more</p>}
+              </>
+            )}
+          </section>
 
-            <div className="space-y-4">
-              <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Properties</h3>
-              <PropertyItem icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />} label="Compliance" value="Verified" />
-              <PropertyItem icon={<ArrowLeftRight className="h-4 w-4 text-blue-500" />} label="Signatories" value="2 Parties" />
-              <PropertyItem icon={<Eye className="h-4 w-4 text-purple-500" />} label="Access" value="Private" />
-            </div>
-          </div>
-        </aside>
+          {/* At a glance */}
+          <section className="rounded-[1.75rem] bg-hv-card p-5">
+            <h2 className="text-[15px] font-medium text-hv-ink">At a glance</h2>
 
-        {/* --- MAIN: THE DOCUMENT --- */}
-        <main className="flex justify-center flex-1 min-w-0">
-          <div className="relative group perspective-[1000px]">
-             {/* Realistic shadow layer handled in side the component or as a wrapper */}
-             <div className="absolute -inset-4 bg-slate-200/40 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
-             
-             <ContractDocument 
-               formData={formData} 
-               template={template} 
-               fullContractText={fullContractText} 
-               refId={refId} 
-             />
-          </div>
-        </main>
+            <Glance label="Parties" href={builderHref(type, 0)}>
+              <div className="space-y-2.5">
+                <Party name={formData.PARTY_A_NAME} role="Client" />
+                <Party name={formData.PARTY_B_NAME} role="Contractor" />
+              </div>
+            </Glance>
 
-        {/* --- RIGHT SIDEBAR: STATUS --- */}
-        <aside className="hidden lg:block space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-6">
-            <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Finalization</h3>
+            <Glance label="Value" href={builderHref(type, 2)}>
+              <p className="text-2xl font-medium tracking-[-0.03em] tabular-nums text-hv-ink">{value ?? "Not set"}</p>
+              {payments.length > 0 ? (
+                <ul className="mt-2 space-y-1 text-sm tabular-nums">
+                  {payments.slice(0, 3).map(([d, a], i) => (
+                    <li key={i} className="flex justify-between gap-3 text-hv-sub">
+                      <span>{fmtDay(d)}</span>
+                      <span className="text-hv-ink">{a}</span>
+                    </li>
+                  ))}
+                  {payments.length > 3 && <li className="text-hv-muted">+ {payments.length - 3} more payments</li>}
+                </ul>
+              ) : (
+                schedule && <p className="mt-1 text-sm text-hv-sub">{schedule}</p>
+              )}
+            </Glance>
 
-            <div className="space-y-4">
-              <StatusCheck label="Dimensions" status="Letter / A4" />
-              <StatusCheck label="Font Rendering" status="Serif Hybrid" />
-              <StatusCheck label="Margin Check" status="0.75 in" />
-            </div>
-
-            <div className="pt-6 border-t border-slate-100">
-              <p className="text-[10px] text-slate-500 leading-relaxed font-medium">
-                Ensure all dynamic fields are populated. Once exported, the layout is locked for legal preservation.
+            <Glance label="Term" href={builderHref(type, 1)}>
+              <p className="text-[15px] text-hv-ink">
+                {fmtDay(formData.START_DATE)} <span className="text-hv-muted">→</span> {fmtDay(formData.END_DATE)}
               </p>
-            </div>
+              {days !== null && days > 0 && <p className="text-sm text-hv-sub">{days} days</p>}
+            </Glance>
 
-            <Link
-              href="/dashboard/mycontracts"
-              className="flex items-center justify-center w-full py-3 bg-slate-50 text-slate-900 text-[11px] font-black uppercase rounded-xl border border-slate-200 hover:bg-slate-100 transition-all"
-            >
-              Exit Review
-            </Link>
-          </div>
+            <Glance label="Governing law" href={builderHref(type, 3)}>
+              <p className="text-[15px] text-hv-ink">
+                {[formData.GOVERNING_LAW_STATE, formData.GOVERNING_LAW_COUNTRY].filter(Boolean).join(", ") || "Not set"}
+              </p>
+            </Glance>
+
+            <Glance label="Extra clauses" href={builderHref(type, 4)}>
+              {selectedClauses.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedClauses.map((c) => (
+                    <span key={c} className="rounded-full bg-hv-chip px-2.5 py-1 text-xs font-medium text-hv-body">
+                      {clauseTitle(c)}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[15px] text-hv-sub">None added</p>
+              )}
+            </Glance>
+          </section>
+
+          {/* Logo */}
+          <section className="flex items-center gap-4 rounded-[1.75rem] bg-hv-card p-5">
+            <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-hv-chip">
+              {formData.COMPANY_LOGO ? (
+                <img src={formData.COMPANY_LOGO} alt="Your logo" className="size-full object-contain p-1.5" />
+              ) : (
+                <span className="text-xs font-medium text-hv-muted">Logo</span>
+              )}
+              <LogoUpload onFile={(dataUrl) => updateField("COMPANY_LOGO", dataUrl)} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[15px] font-medium text-hv-ink">Letterhead logo</h2>
+              <p className="text-sm text-hv-sub">{formData.COMPANY_LOGO ? "Shown at the top of the contract." : "Click the square to add one."}</p>
+            </div>
+            {formData.COMPANY_LOGO && (
+              <button
+                type="button"
+                onClick={() => updateField("COMPANY_LOGO", "")}
+                aria-label="Remove logo"
+                className={`grid size-9 shrink-0 place-items-center rounded-full text-hv-muted hover:bg-hv-chip hover:text-hv-ink ${focusRing}`}
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </section>
         </aside>
       </div>
 
-      {/* MOBILE BOTTOM BAR */}
-      <div className="lg:hidden fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-6 right-6 md:bottom-6 h-16 bg-slate-900/90 backdrop-blur-xl rounded-2xl border border-white/10 flex items-center justify-around px-6 shadow-2xl z-50">
-        <button onClick={handleSaveToDatabase} className="text-white p-2">
-          <Save className="h-5 w-5" />
-        </button>
-        <button onClick={handleDownloadPDF} className="flex items-center gap-2 bg-white text-slate-900 px-6 py-2.5 rounded-xl font-bold text-xs">
-          <Download className="h-4 w-4" /> Download
-        </button>
-      </div>
-      {/* GLOBAL LOADING OVERLAY */}
-      {isProcessing && (
-        <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center text-white animate-in fade-in duration-300">
-           <div className="bg-white p-8 rounded-2xl shadow-2xl flex flex-col items-center gap-4 border border-white/20">
-              <Loader2 className="h-10 w-10 text-blue-600 animate-spin" />
-              <p className="text-slate-900 font-bold text-sm tracking-tight">Processing Instrument...</p>
-              <p className="text-slate-400 text-[10px] uppercase font-black">Please do not refresh the page</p>
-           </div>
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] md:bottom-6 ${
+            toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
+          }`}
+        >
+          {toast.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-hv-sky" /> : <AlertTriangle className="size-5 shrink-0" />}
+          {toast.message}
+          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-1 opacity-70 hover:opacity-100">
+            <X className="size-4" />
+          </button>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
-function PropertyItem({ icon, label, value }: { icon: ReactNode, label: string, value: string }) {
+function Glance({ label, href, children }: { label: string; href: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between group cursor-default">
-      <div className="flex items-center gap-3">
-        <div className="p-2 bg-slate-50 rounded-lg group-hover:bg-white border border-transparent group-hover:border-slate-100 transition-all">{icon}</div>
-        <span className="text-[11px] font-bold text-slate-500">{label}</span>
+    <div className="group mt-4 border-t border-hv-line pt-4">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-hv-muted">{label}</h3>
+        <Link
+          href={href}
+          aria-label={`Edit ${label.toLowerCase()}`}
+          className={`grid size-7 place-items-center rounded-full text-hv-muted opacity-60 transition hover:bg-hv-chip hover:text-hv-ink group-hover:opacity-100 ${focusRing}`}
+        >
+          <Pencil className="size-3.5" />
+        </Link>
       </div>
-      <span className="text-[10px] font-black text-slate-900">{value}</span>
+      {children}
     </div>
   );
 }
 
-function StatusCheck({ label, status }: { label: string, status: string }) {
+function Party({ name, role }: { name?: string; role: string }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter leading-none">{label}</span>
-      <div className="flex items-center gap-2">
-        <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-        <span className="text-xs font-bold text-slate-800">{status}</span>
+    <div className="flex items-center gap-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-hv-brand-soft text-xs font-semibold text-hv-brand">
+        {name ? initials(name) : "?"}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[15px] text-hv-ink">{name || "Not set"}</p>
+        <p className="text-xs text-hv-muted">{role}</p>
       </div>
     </div>
   );

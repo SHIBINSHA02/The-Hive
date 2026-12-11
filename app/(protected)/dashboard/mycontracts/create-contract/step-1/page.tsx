@@ -1,102 +1,68 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useContract } from "../_context/ContractContext";
+import { Briefcase, Building2 } from "lucide-react";
 import { FormField } from "@/components/contract/FormField";
+import { focusRing } from "@/components/contract/ui";
+import { useContract } from "../_context/ContractContext";
+import { FieldGroup, StepShell, Tag } from "../_components/StepShell";
 
 export default function StepOnePage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const type = searchParams.get("type");
-  
-  const { template, formData, creatorRole, setCreatorRole, userProfile } = useContract();
-  
-  if (!type || !template) return null;
+  const { creatorRole, setCreatorRole, userProfile } = useContract();
 
-  const stepConfig = template.templateConfig.steps[0];
+  const roles = [
+    userProfile?.clientProfile && { id: "client" as const, label: "Client", sub: "I'm paying for the work", Icon: Building2 },
+    userProfile?.contractorProfile && { id: "contractor" as const, label: "Contractor", sub: "I'm doing the work", Icon: Briefcase },
+  ].filter(Boolean) as { id: "client" | "contractor"; label: string; sub: string; Icon: typeof Building2 }[];
 
-  /**
-   * SEQUENTIAL GATE LOGIC
-   * 1. Get all fields for this step
-   * 2. Filter only those marked 'required' in the template
-   * 3. Check if any are empty in formData
-   */
-  const missingRequiredFields = stepConfig.fields.filter((key) => {
-    const isRequired = template.contractPlaceholders[key].required;
-    const value = formData[key];
-    return isRequired && (!value || value.trim() === "");
-  });
-
-  const isStepComplete = missingRequiredFields.length === 0;
+  const you = <Tag tone="brand">You</Tag>;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-gray-900">
-          Step 1: {stepConfig.title}
-        </h1>
-        <p className="text-gray-600 mt-1 text-sm">{stepConfig.description}</p>
-      </div>
+    <StepShell index={0}>
+      {roles.length > 0 && (
+        <section className="rounded-3xl bg-hv-chip p-5 sm:p-6">
+          <h3 className="text-[15px] font-medium text-hv-ink">You&apos;re creating this as</h3>
+          <p className="text-sm text-hv-sub">We fill in your side from your profile.</p>
+          <div role="radiogroup" aria-label="Your role" className="mt-4 grid gap-2 sm:grid-cols-2">
+            {roles.map(({ id, label, sub, Icon }) => {
+              const selected = creatorRole === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setCreatorRole(id)}
+                  className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors ${focusRing} ${
+                    selected ? "bg-hv-card ring-2 ring-hv-brand" : "bg-hv-card/60 hover:bg-hv-card"
+                  }`}
+                >
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-full ${selected ? "bg-hv-brand text-white" : "bg-hv-chip text-hv-ink"}`}>
+                    <Icon className="size-4" />
+                  </span>
+                  <span>
+                    <span className="block text-[15px] font-medium text-hv-ink">{label}</span>
+                    <span className="block text-sm text-hv-sub">{sub}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-      {/* Role Selection */}
-      <div className="p-4 bg-blue-50/50 rounded-lg border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-semibold text-blue-900">Creating as</h3>
-          <p className="text-xs text-blue-700">Select your role to auto-fill details.</p>
-        </div>
-        <div className="flex gap-2">
-          {userProfile?.clientProfile && (
-            <button
-              onClick={() => setCreatorRole('client')}
-              className={`px-4 py-1.5 rounded-md text-xs font-bold transition-all border ${
-                creatorRole === 'client'
-                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                  : "bg-white text-blue-600 border-blue-200 hover:border-blue-400"
-              }`}
-            >
-              Client (Party A)
-            </button>
-          )}
-          {userProfile?.contractorProfile && (
-            <button
-              onClick={() => setCreatorRole('contractor')}
-              className={`px-4 py-1.5 rounded-md text-xs font-bold transition-all border ${
-                creatorRole === 'contractor'
-                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                  : "bg-white text-blue-600 border-blue-200 hover:border-blue-400"
-              }`}
-            >
-              Contractor (Party B)
-            </button>
-          )}
-        </div>
-      </div>
+      <FieldGroup title="Client" badge={<><Tag>Party A</Tag>{creatorRole === "client" && you}</>} hint="The person or company paying for the services.">
+        <FormField fieldKey="PARTY_A_NAME" />
+        <FormField fieldKey="PARTY_A_TYPE" />
+        <FormField fieldKey="PARTY_A_EMAIL" wide />
+        <FormField fieldKey="PARTY_A_ADDRESS" />
+      </FieldGroup>
 
-      <div className="space-y-5">
-        {stepConfig.fields.map((key) => (
-          <FormField key={key} fieldKey={key} />
-        ))}
-      </div>
-
-      <div className="flex flex-col items-end pt-6 border-t border-gray-100">
-        <button
-          onClick={() => router.push(`./step-2?type=${type}`)}
-          disabled={!isStepComplete}
-          className={`px-8 py-2 rounded-md shadow-sm font-medium transition-all ${
-            isStepComplete
-              ? "bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
-              : "bg-gray-200 text-gray-400 cursor-not-allowed"
-          }`}
-        >
-          Next
-        </button>
-        
-        {!isStepComplete && (
-          <p className="text-xs text-red-500 mt-2">
-            Please fill in all required fields to continue.
-          </p>
-        )}
-      </div>
-    </div>
+      <FieldGroup title="Contractor" badge={<><Tag>Party B</Tag>{creatorRole === "contractor" && you}</>} hint="The person or company providing the services.">
+        <FormField fieldKey="PARTY_B_NAME" />
+        <FormField fieldKey="PARTY_B_TYPE" />
+        <FormField fieldKey="PARTY_B_EMAIL" wide />
+        <FormField fieldKey="PARTY_B_ADDRESS" />
+      </FieldGroup>
+    </StepShell>
   );
 }

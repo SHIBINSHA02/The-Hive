@@ -1,161 +1,131 @@
 "use client";
 
-import { useMemo, useEffect, useRef, useState } from "react";
+// The contract as it is being written, next to the builder form. The field being edited is highlighted
+// and scrolled into view; blanks are labelled chips that jump to the field that fills them.
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowDown, CheckCircle2, FileText, X } from "lucide-react";
 import { useContract } from "@/app/(protected)/dashboard/mycontracts/create-contract/_context/ContractContext";
-import { generateContract } from "@/lib/contract-templates/service-agreement/generator"; 
+import { focusField } from "@/app/(protected)/dashboard/mycontracts/create-contract/_components/StepShell";
+import { STEP_PATHS, fieldHref, stepOfField, type StepConfig } from "@/app/(protected)/dashboard/mycontracts/create-contract/_components/useStepStatus";
+import { ContractPaper, MARK_END, MARK_START } from "./ContractPaper";
+import { parseContract } from "./parseContract";
 
-export function LivePreview() {
-  const { formData, template, selectedClauses } = useContract();
-  
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+const NOT_TEXT = new Set(["COMPANY_LOGO", "BACKGROUND_IMAGE", "PARTY_A_SIGNATURE", "PARTY_B_SIGNATURE", "PAYMENT_SCHEDULE"]);
 
-  // ==========================================
-  // FIXED: TRACK FIELD BY CURSOR FOCUS
-  // ==========================================
+export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
+  const { formData, template, selectedClauses, contractType } = useContract();
+  const router = useRouter();
+  const pathname = usePathname();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const blankIndex = useRef(0);
   const [activeKey, setActiveKey] = useState<string | null>(null);
 
+  // FormField announces which field has focus.
   useEffect(() => {
-    // Listen for the shout from FormField.tsx
-    const handleFocus = (e: any) => setActiveKey(e.detail);
-    
-    window.addEventListener("field-focus", handleFocus);
-    return () => window.removeEventListener("field-focus", handleFocus);
+    const onFocus = (e: Event) => setActiveKey((e as CustomEvent<string>).detail);
+    window.addEventListener("field-focus", onFocus);
+    return () => window.removeEventListener("field-focus", onFocus);
   }, []);
 
-  const hasData = Object.values(formData).some((val) => val && String(val).trim() !== "");
+  const steps = template.templateConfig.steps as readonly StepConfig[];
+  const hasData = Object.values(formData).some((v) => v && String(v).trim() !== "");
 
-  const liveHtmlPreview = useMemo(() => {
-    if (!hasData) return "";
+  const { doc, blanks } = useMemo(() => {
+    const values: Record<string, string> = { ...(formData as Record<string, string>) };
+    const v = activeKey ? values[activeKey] : undefined;
+    if (activeKey && v && v.trim() && !NOT_TEXT.has(activeKey) && !v.includes("\n")) values[activeKey] = MARK_START + v + MARK_END;
+    const text = template.generateContract({ placeholderValues: values, selectedOptionalClauses: selectedClauses, isDraft: true });
+    return { doc: parseContract(text), blanks: (text.match(/\[MISSING:/g) || []).length };
+  }, [formData, selectedClauses, template, activeKey]);
 
-    try {
-      // ==========================================
-      // ADDED: INJECT HIGHLIGHT HTML
-      // ==========================================
-      // We clone the data so we don't accidentally save HTML tags to the real database
-      const previewData = { ...formData };
-      
-      // FIX 1: Ensure we highlight the active field EVEN IF it is currently empty
-      if (activeKey) {
-        const currentVal = previewData[activeKey];
-        if (currentVal && String(currentVal).trim() !== "") {
-          previewData[activeKey] = `<span class="active-highlight bg-blue-200 text-blue-900 border border-blue-300 px-1 py-0.5 rounded shadow-sm transition-all duration-300">${currentVal}</span>`;
-        } else {
-          // Inject a temporary placeholder so the scroller has a target when navigating to an empty field
-          previewData[activeKey] = `<span class="active-highlight bg-blue-100/70 text-blue-800 border border-blue-300 border-dashed px-1.5 py-0.5 rounded shadow-sm transition-all duration-300 text-xs font-bold">[Editing...]</span>`;
-        }
-      }
+  const fieldLabel = (key: string) => String(template.contractPlaceholders[key]?.label ?? key).replace(/\s*\(optional\)\s*$/i, "");
 
-      // Generate text using our cloned, highlighted data
-      const rawText = generateContract({
-        placeholderValues: previewData,
-        selectedOptionalClauses: selectedClauses,
-        isDraft: true, 
-      });
-
-      let formattedHtml = rawText
-        .split("\n\n")
-        .map(paragraph => `<p class="mb-4 text-justify leading-relaxed">${paragraph}</p>`)
-        .join("");
-
-      // Still highlight the missing tokens in yellow
-      formattedHtml = formattedHtml.replace(
-        /\[MISSING:\s*([^\]]+)\]/g,
-        `<span class="missing-token bg-yellow-200 text-yellow-900 text-xs font-bold px-1.5 py-0.5 rounded shadow-sm mx-1 align-baseline border border-yellow-300">$1</span>`
-      );
-
-      const logoHtml = formData.COMPANY_LOGO 
-        ? `<div class="flex justify-center mb-6"><img src="${formData.COMPANY_LOGO}" alt="Company Logo" class="max-h-24 object-contain" /></div>` 
-        : "";
-
-      const header = `${logoHtml}<h1 class="text-center text-xl sm:text-2xl font-bold mb-8 uppercase tracking-wide border-b-2 border-gray-900 pb-4">
-        ${template.templateConfig.name || "Legal Agreement"}
-      </h1>`;
-
-      return header + formattedHtml;
-
-    } catch (error) {
-      console.error("Preview Generation Error:", error);
-      return `<div class="p-4 bg-red-50 text-red-600 rounded border border-red-200">Failed to render preview.</div>`;
+  // Clicking a blank: focus it if it's on this step, otherwise open its step.
+  const onBlank = (key: string) => {
+    const here = STEP_PATHS.indexOf(pathname.split("/").pop() as (typeof STEP_PATHS)[number]);
+    onClose?.();
+    if (stepOfField(steps, key) === here) focusField(key);
+    else {
+      const href = fieldHref(contractType, steps, key);
+      if (href) router.push(href);
     }
-  }, [formData, selectedClauses, template, hasData, activeKey]);
+  };
 
-  // ==========================================
-  // FIXED: AUTO-SCROLL ENGINE
-  // ==========================================
+  // Bring the field being edited into view (only when the focused field changes, not on every keystroke).
   useEffect(() => {
-    const scrollTimeout = setTimeout(() => {
-      if (scrollContainerRef.current) {
-        // 1. Look for the actively highlighted field first
-        let targetElement = scrollContainerRef.current.querySelector('.active-highlight');
-        
-        // 2. If nothing is actively highlighted, fallback to missing tokens
-        if (!targetElement) {
-          targetElement = scrollContainerRef.current.querySelector('.missing-token');
-        }
-        
-        // FIX 2: Use the native browser API to center the element smoothly
-        if (targetElement) {
-          targetElement.scrollIntoView({
-            behavior: 'smooth',
-            block: 'center', 
-          });
-        }
-      }
+    const t = setTimeout(() => {
+      scrollRef.current?.querySelector(".active-highlight")?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 150);
+    return () => clearTimeout(t);
+  }, [activeKey]);
 
-    return () => clearTimeout(scrollTimeout);
-  }, [activeKey]); // ONLY run when changing inputs, NOT on every keystroke!
+  const nextBlank = () => {
+    const list = scrollRef.current?.querySelectorAll<HTMLElement>(".missing-token");
+    if (!list?.length) return;
+    const el = list[blankIndex.current % list.length];
+    blankIndex.current += 1;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.animate([{ boxShadow: "0 0 0 4px rgb(37 99 235 / 0.4)" }, { boxShadow: "0 0 0 0 rgb(37 99 235 / 0)" }], { duration: 1100 });
+  };
 
   return (
-    <div className="flex flex-col h-full bg-gray-200/50 rounded-xl overflow-hidden border border-gray-200">
-      
-      {/* HEADER */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200 shadow-sm z-10">
-        <h2 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-          <svg className="w-4 h-4 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
-            <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clipRule="evenodd" />
-          </svg>
-          Live Document Preview
-        </h2>
-        <span className="text-[10px] uppercase tracking-widest font-bold px-2 py-1 bg-gray-100 text-gray-600 rounded border border-gray-200">
-          {template.templateConfig.name}
-        </span>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[1.75rem] bg-hv-card">
+      <div className="flex items-center gap-2 border-b border-hv-line py-3 pl-5 pr-3 sm:pl-6">
+        <div className="mr-auto min-w-0">
+          <h2 className="truncate text-[15px] font-medium text-hv-ink">Live preview</h2>
+          <p className="truncate text-xs text-hv-muted">Click a highlighted blank to fill it in</p>
+        </div>
+        {hasData &&
+          (blanks > 0 ? (
+            <button
+              type="button"
+              onClick={nextBlank}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-hv-blue-soft px-3.5 text-sm font-medium text-hv-blue ring-1 ring-inset ring-hv-blue/25 transition-colors hover:bg-hv-blue/15"
+            >
+              <span className="tabular-nums">{blanks}</span> {blanks === 1 ? "blank" : "blanks"}
+              <ArrowDown className="size-3.5" />
+            </button>
+          ) : (
+            <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-hv-green-soft px-3.5 text-sm font-medium text-hv-green">
+              <CheckCircle2 className="size-4" /> Complete
+            </span>
+          ))}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close preview"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-hv-chip text-hv-ink hover:bg-hv-line"
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
 
-      {/* SCROLLABLE DESK AREA */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center custom-scrollbar scroll-smooth">
-        
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-hv-chip p-3 sm:p-5">
         {!hasData ? (
-          <div className="flex flex-col items-center justify-center text-center py-20 w-full max-w-[210mm] border border-slate-200 rounded-2xl bg-white shadow-[0_4px_20px_rgba(0,0,0,0.03)] animate-pulse">
-            <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-6 border border-slate-100">
-               <svg className="w-8 h-8 text-slate-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
+          <div className="grid h-full min-h-80 place-items-center rounded-2xl bg-hv-card p-8 text-center">
+            <div>
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-hv-chip">
+                <FileText className="size-6 text-hv-muted" />
+              </span>
+              <h3 className="mt-5 text-lg font-medium tracking-[-0.02em] text-hv-ink">Your contract appears here</h3>
+              <p className="mx-auto mt-1 max-w-64 text-sm text-hv-sub">Start filling in the form and the document writes itself as you type.</p>
             </div>
-            <h3 className="text-slate-900 font-bold tracking-tight text-lg mb-2">Ready to Draft</h3>
-            <p className="text-slate-400 text-sm max-w-[240px] leading-relaxed mx-auto italic">
-              Begin typing in the forms to watch your professional instrument take shape here.
-            </p>
           </div>
         ) : (
-          <div className="relative w-full max-w-[210mm] min-h-[min(800px,calc(100vh-200px))] bg-white shadow-[0_10px_40px_rgba(0,0,0,0.04)] border border-slate-200 rounded-sm p-8 sm:p-14 animate-in fade-in zoom-in-95 duration-500 overflow-hidden group">
-            
-            {/* PAPER DECOR - Top left corner fold feeling */}
-            <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl from-slate-50 to-transparent opacity-50 pointer-events-none" />
-            
-            <div 
-              className="prose prose-slate prose-sm sm:prose-base max-w-none text-slate-800 font-serif leading-relaxed"
-              dangerouslySetInnerHTML={{ __html: liveHtmlPreview }} 
+          <div className="mx-auto w-full max-w-[46rem] rounded-xl bg-white px-6 py-9 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] sm:px-10 sm:py-12">
+            <ContractPaper
+              doc={doc}
+              compact
+              kicker={template.templateConfig.name}
+              logo={formData.COMPANY_LOGO || undefined}
+              fieldLabel={fieldLabel}
+              activeKey={activeKey}
+              onBlank={onBlank}
             />
-
-            {/* LIVE INDICATOR */}
-            <div className="absolute bottom-4 right-6 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-               <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-               </span>
-               <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Live Draft</span>
-            </div>
           </div>
         )}
       </div>

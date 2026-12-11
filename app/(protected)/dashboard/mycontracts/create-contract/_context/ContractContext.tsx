@@ -197,8 +197,11 @@ export function ContractProvider({
         if you don't want the user to see empty fields for a split second 
       */}
       {isInitialized ? children : (
-        <div className="flex h-96 items-center justify-center">
-           <div className="text-gray-400 animate-pulse">Restoring your draft...</div>
+        <div className="grid h-96 place-items-center rounded-[1.75rem] bg-hv-card">
+          <div className="flex items-center gap-3 text-[15px] text-hv-sub">
+            <span className="size-4 animate-spin rounded-full border-2 border-hv-line border-t-hv-brand" />
+            Opening your draft…
+          </div>
         </div>
       )}
     </ContractContext.Provider>

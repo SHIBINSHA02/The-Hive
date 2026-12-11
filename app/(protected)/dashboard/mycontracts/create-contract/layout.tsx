@@ -2,149 +2,219 @@
 
 /**
  * create-contract/layout.tsx
- * -------------------------
- * This layout handles the persistent state shell and navigation rules.
+ * --------------------------
+ * Shell of the contract builder: header, stepper, and the form / live-preview split.
+ * The template picker (/create-contract) renders on its own.
  */
 
-import { ContractProvider, useContract } from "./_context/ContractContext";
-import { usePathname, useSearchParams, useRouter } from "next/navigation";
-import type { ContractType } from "@/lib/contract-templates/registry";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Check, Eye, RotateCcw } from "lucide-react";
+import { isValidContractType } from "@/lib/contract-templates/registry";
 import { LivePreview } from "@/components/contract/LivePreview";
-import { useEffect } from "react";
+import { PageShell, btnInk, chip, focusRing, pageTitle } from "@/components/contract/ui";
+import { ContractProvider, useContract } from "./_context/ContractContext";
+import { STEP_LABELS, STEP_PATHS, REVIEW_INDEX, builderHref, useStepStatus } from "./_components/useStepStatus";
 
-// --- NAVIGATION COMPONENT ---
-// We move the Step Indicators into a sub-component so it can access the ContractContext
-function StepNavigation({ type, pathname }: { type: string; pathname: string }) {
-  const router = useRouter();
-  const { template, formData } = useContract();
-
-  const steps = [
-    { label: "Parties", path: "step-1", index: 0 },
-    { label: "Basics", path: "step-2", index: 1 },
-    { label: "Payment", path: "step-3", index: 2 },
-    { label: "Legal", path: "step-4", index: 3 },
-    { label: "Add-ons", path: "step-5", index: 4 },
-    { label: "Preview", path: "preview", index: 5 },
-  ];
-
-  const handleStepClick = (targetPath: string, targetIndex: number) => {
-    const currentStepPath = pathname.split('/').pop() || "";
-    const currentStepObj = steps.find(s => s.path === currentStepPath);
-    const currentIndex = currentStepObj ? currentStepObj.index : 0;
-
-    // RULE: You can always go BACK.
-    if (targetIndex < currentIndex) {
-      router.push(`./${targetPath}?type=${type}`);
-      return;
-    }
-
-    // RULE: You can only go FORWARD if the current step is valid.
-    // (Note: For absolute bulletproofing, we'd check all steps in between, 
-    // but usually checking the immediate current step is enough for UI clicks).
-    router.push(`./${targetPath}?type=${type}`);
-  };
-
-  return (
-    <div className="flex flex-wrap items-center gap-6 mb-10 pb-6 border-b border-gray-200">
-      {steps.map((step, index) => {
-        const isActive = pathname.includes(step.path);
-        // Step is "reachable" if it's in the past or current
-        return (
-          <button
-            key={step.path}
-            onClick={() => handleStepClick(step.path, index)}
-            className="flex items-center gap-2 group transition-all"
-          >
-            <div
-              className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors
-                ${isActive ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-500 group-hover:bg-gray-300"}`}
-            >
-              {index + 1}
-            </div>
-            <span className={`text-sm font-medium transition-colors ${isActive ? "text-blue-600" : "text-gray-400 group-hover:text-gray-600"}`}>
-              {step.label}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// --- MAIN LAYOUT ---
-export default function CreateContractLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function CreateContractLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const type = searchParams.get("type") as ContractType | null;
+  const type = searchParams.get("type");
 
-  const isSelectionPage = pathname.endsWith("/create-contract"); 
-  const isPreviewPage = pathname.endsWith("/preview");
+  if (pathname.endsWith("/create-contract")) return <>{children}</>;
 
-  if (isSelectionPage) {
-    return <>{children}</>;
-  }
-
-  if (!type) {
+  if (!type || !isValidContractType(type)) {
     return (
-      <div className="min-h-full flex items-center justify-center p-6">
-        <div className="bg-white p-8 rounded-xl shadow-sm border border-gray-200 max-w-lg w-full text-center">
-          <h1 className="text-xl font-semibold text-gray-900">Missing Contract Type</h1>
-          <p className="text-gray-600 mt-2">Please return to the dashboard and select a template.</p>
+      <PageShell>
+        <div className="mx-auto mt-10 max-w-lg rounded-[1.75rem] bg-hv-card p-8 text-center">
+          <h1 className="text-2xl font-medium tracking-[-0.03em] text-hv-ink">Pick a template first</h1>
+          <p className="mt-2 text-[15px] text-hv-sub">This link doesn&apos;t say which kind of contract to create.</p>
+          <Link href="/dashboard/mycontracts/create-contract" className={`${btnInk} mt-6`}>
+            See templates
+          </Link>
         </div>
-      </div>
+      </PageShell>
     );
   }
 
   return (
-    <ContractProvider contractType={type}>
-      <div className="py-10">
-        <div className="max-w-7xl mx-auto px-6">
-          
-          {/* HEADER SECTION */}
-          <div className="mb-8 flex justify-between items-end">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-                Contract Builder
-              </h1>
-              <p className="text-gray-500 mt-1">
-                Your changes are automatically saved to your browser as you type.
-              </p>
+    <PageShell>
+      <ContractProvider contractType={type}>
+        <Builder>{children}</Builder>
+      </ContractProvider>
+    </PageShell>
+  );
+}
+
+function currentIndex(pathname: string) {
+  const i = STEP_PATHS.indexOf(pathname.split("/").pop() as (typeof STEP_PATHS)[number]);
+  return i === -1 ? 0 : i;
+}
+
+function Builder({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { template } = useContract();
+  const index = currentIndex(pathname);
+  const isReview = index === REVIEW_INDEX;
+
+  return (
+    <>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-4">
+          <Link href="/dashboard/mycontracts/create-contract" className={`${chip} gap-1.5 transition-colors hover:text-hv-ink ${focusRing}`}>
+            <ArrowLeft className="size-3.5" />
+            {template.templateConfig.name}
+          </Link>
+          <h1 className={pageTitle}>
+            New contract{" "}
+            <span className="text-hv-muted">{isReview ? "ready for a last look." : "saved as you type."}</span>
+          </h1>
+        </div>
+        <StartOver />
+      </header>
+
+      <Stepper index={index} />
+
+      {isReview ? (
+        children
+      ) : (
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+          <div className="rounded-[1.75rem] bg-hv-card p-5 sm:p-8">{children}</div>
+          <aside className="sticky top-6 hidden h-[calc(100dvh-3rem)] lg:block">
+            <LivePreview />
+          </aside>
+          <MobilePreview />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Stepper({ index }: { index: number }) {
+  const router = useRouter();
+  const { contractType } = useContract();
+  const { isComplete, isReachable, filledRequired, totalRequired, progress } = useStepStatus();
+
+  return (
+    <nav aria-label="Builder steps" className="rounded-[1.75rem] bg-hv-card p-3 sm:p-4">
+      <ol className="-m-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
+        {STEP_LABELS.map((label, i) => {
+          const active = i === index;
+          const done = !active && i !== REVIEW_INDEX && isComplete(i);
+          const locked = !isReachable(i);
+          return (
+            <li key={label} className="shrink-0 sm:flex-1">
+              <button
+                type="button"
+                disabled={locked}
+                aria-current={active ? "step" : undefined}
+                onClick={() => router.push(builderHref(contractType, i))}
+                className={`flex h-11 w-full items-center gap-2.5 rounded-full pl-1.5 pr-4 text-[15px] font-medium transition-colors ${focusRing} ${
+                  active
+                    ? "bg-hv-ink text-white"
+                    : locked
+                      ? "cursor-not-allowed text-hv-muted"
+                      : "text-hv-ink hover:bg-hv-chip"
+                }`}
+              >
+                <span
+                  className={`grid size-8 shrink-0 place-items-center rounded-full text-sm ${
+                    active ? "bg-white/15" : done ? "bg-hv-green-soft text-hv-green" : "bg-hv-chip"
+                  }`}
+                >
+                  {done ? <Check className="size-4" strokeWidth={2.5} /> : i + 1}
+                </span>
+                <span className={active ? "" : "hidden md:inline"}>{label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-3 flex items-center gap-3 px-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hv-chip">
+          <div className="h-full rounded-full bg-hv-brand transition-[width] duration-500" style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+        <p className="shrink-0 text-sm tabular-nums text-hv-sub">
+          {filledRequired} of {totalRequired} required
+        </p>
+      </div>
+    </nav>
+  );
+}
+
+function StartOver() {
+  const router = useRouter();
+  const { resetForm, contractType } = useContract();
+  const [confirming, setConfirming] = useState(false);
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-hv-sub transition-colors hover:bg-hv-card hover:text-hv-ink ${focusRing}`}
+      >
+        <RotateCcw className="size-4" /> Start over
+      </button>
+    );
+  }
+  return (
+    <div role="alertdialog" aria-label="Clear this draft?" className="flex items-center gap-2 rounded-full bg-hv-card p-1.5 pl-4 text-sm">
+      <span className="text-hv-ink">Clear every field?</span>
+      <button
+        type="button"
+        onClick={() => {
+          resetForm();
+          setConfirming(false);
+          router.push(builderHref(contractType, 0));
+        }}
+        className={`h-8 rounded-full bg-hv-red px-3.5 font-medium text-white hover:opacity-90 ${focusRing}`}
+      >
+        Clear
+      </button>
+      <button type="button" onClick={() => setConfirming(false)} className={`h-8 rounded-full px-3.5 font-medium text-hv-sub hover:bg-hv-chip ${focusRing}`}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/** Below `lg` the preview opens in a sheet from a floating button. */
+function MobilePreview() {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <div className="lg:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-hv-ink px-5 text-[15px] font-medium text-white shadow-lg md:bottom-6 md:right-6 ${focusRing}`}
+      >
+        <Eye className="size-4" /> Preview
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-[80] flex flex-col justify-end bg-hv-ink/40 motion-safe:animate-[hv-in_0.2s_ease-out]" onClick={() => setOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Contract preview"
+            className="h-[88dvh] motion-safe:animate-[hv-up_0.3s_ease-out]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-full [&>div]:rounded-b-none">
+              <LivePreview onClose={() => setOpen(false)} />
             </div>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 bg-gray-100 px-3 py-1 rounded-full border border-gray-200">
-              Template: {type.replace(/-/g, " ")}
-            </div>
-          </div>
-
-          {/* STEP INDICATOR BAR (Now clickable and logic-aware) */}
-          <StepNavigation type={type} pathname={pathname} />
-
-          {/* MAIN SPLIT-SCREEN ENGINE */}
-          <div className={`grid grid-cols-1 ${!isPreviewPage ? "lg:grid-cols-2" : ""} gap-8 items-start`}>
-            
-            {/* LEFT COLUMN: The Active Step Page */}
-            <div className={`bg-white rounded-2xl shadow-sm border border-gray-200 p-8 min-h-[500px] ${isPreviewPage ? "lg:col-span-1" : ""}`}>
-              {children}
-            </div>
-
-            {/* RIGHT COLUMN: The Sticky Live Preview */}
-            {!isPreviewPage && (
-              <aside className="sticky top-10">
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8 max-h-[80vh] overflow-y-auto custom-scrollbar">
-                  <LivePreview />
-                </div>
-                <p className="mt-4 text-center text-[11px] text-gray-400 italic">
-                  Secure Session Active • Data Persisted
-                </p>
-              </aside>
-            )}
-
           </div>
         </div>
-      </div>
-    </ContractProvider>
+      )}
+    </div>
   );
 }
