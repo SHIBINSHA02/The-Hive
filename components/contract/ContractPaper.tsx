@@ -160,11 +160,26 @@ export function sentenceCase(t: string) {
     .join("");
 }
 
+/** `section` is the id of the section a piece belongs to (none for the masthead). */
 export type PaperItem =
-  | { kind: "masthead"; anchor?: string }
-  | { kind: "heading"; text: string; n: number; anchor?: string }
-  | { kind: "block"; block: Block; sec?: number; anchor?: string; last?: boolean }
-  | { kind: "signatures"; signatories: Signatory[]; anchor?: string };
+  | { kind: "masthead"; anchor?: string; section?: undefined }
+  | { kind: "heading"; text: string; n: number; anchor?: string; section: string }
+  | { kind: "block"; block: Block; sec?: number; anchor?: string; last?: boolean; section: string }
+  | { kind: "signatures"; signatories: Signatory[]; anchor?: string; section: string };
+
+/** Wraps a piece; tints it while its section is highlighted (a jump from the Clauses tab or the builder). */
+export function HighlightWrap({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <div
+      data-highlighted={on || undefined}
+      className={`rounded-sm transition-[background-color,box-shadow] duration-700 ${
+        on ? "bg-hv-brand-soft shadow-[0_0_0_10px_var(--color-hv-brand-soft)]" : "bg-transparent shadow-[0_0_0_10px_transparent]"
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
 
 export function flattenContract(doc: ParsedContract): PaperItem[] {
   const items: PaperItem[] = [{ kind: "masthead" }];
@@ -177,16 +192,22 @@ export function flattenContract(doc: ParsedContract): PaperItem[] {
       anchor = undefined;
       return a;
     };
-    if (s.heading) items.push({ kind: "heading", text: s.heading, n: sec!, anchor: take() });
+    const section = s.id;
+    if (s.heading) items.push({ kind: "heading", text: s.heading, n: sec!, anchor: take(), section });
     s.blocks.forEach((block, i) =>
-      items.push({ kind: "block", block, sec, anchor: take(), last: i === s.blocks.length - 1 && !s.signatories?.length })
+      items.push({ kind: "block", block, sec, anchor: take(), last: i === s.blocks.length - 1 && !s.signatories?.length, section })
     );
-    if (s.signatories?.length) items.push({ kind: "signatures", signatories: s.signatories, anchor: take() });
+    if (s.signatories?.length) items.push({ kind: "signatures", signatories: s.signatories, anchor: take(), section });
   }
   return items;
 }
 
-type MastheadProps = { title: string | null; kicker?: string; logo?: string; meta?: ReactNode };
+/** Front matter for the first page: who the agreement is between and its key facts. */
+export type CoverInfo = {
+  parties: { label: string; role?: string; name: string }[];
+  facts: { label: string; value: string }[];
+};
+type MastheadProps = { title: string | null; kicker?: string; logo?: string; meta?: ReactNode; cover?: CoverInfo };
 
 /** Sets up blank labels / active field / blank clicks for the pieces rendered inside. */
 export function PaperProvider({ children, ...ctx }: PaperContext & { children: ReactNode }) {
@@ -216,10 +237,39 @@ export function PaperPiece({
           </div>
         )}
         <header className="border-b border-hv-line pb-[1.6em]">
+          {masthead.cover && <div className="mb-[1.1em] h-[3px] w-[2.6em] rounded-full bg-hv-brand" />}
           {masthead.kicker && <p className="text-[0.85em] font-medium text-hv-brand">{masthead.kicker}</p>}
-          <h1 className="mt-[0.35em] text-[1.9em] font-medium leading-[1.15] tracking-[-0.03em] text-hv-ink">
+          <h1
+            className={`mt-[0.35em] font-medium leading-[1.15] tracking-[-0.03em] text-hv-ink ${masthead.cover ? "text-[2.15em]" : "text-[1.9em]"}`}
+          >
             {masthead.title ? <Inline text={sentenceCase(masthead.title)} /> : "Agreement"}
           </h1>
+          {masthead.cover && masthead.cover.parties.length > 0 && (
+            <div className="mt-[1.4em]">
+              <p className="text-[0.72em] font-semibold uppercase tracking-[0.16em] text-hv-muted">Between</p>
+              <div className="mt-[0.6em] grid grid-cols-2 gap-[0.8em]">
+                {masthead.cover.parties.map((p, i) => (
+                  <div key={i} className="rounded-lg bg-hv-chip px-[1em] py-[0.8em]">
+                    <p className="text-[0.72em] font-semibold uppercase tracking-[0.14em] text-hv-muted">
+                      {p.label}
+                      {p.role && <span className="font-medium normal-case tracking-normal"> · {p.role}</span>}
+                    </p>
+                    <p className="mt-[0.2em] text-[1.05em] font-medium leading-snug text-hv-ink">{p.name || "—"}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {masthead.cover && masthead.cover.facts.length > 0 && (
+            <dl className="mt-[1.1em] flex flex-wrap gap-x-[2.4em] gap-y-[0.6em]">
+              {masthead.cover.facts.map((f) => (
+                <div key={f.label}>
+                  <dt className="text-[0.72em] font-semibold uppercase tracking-[0.14em] text-hv-muted">{f.label}</dt>
+                  <dd className="mt-[0.15em] font-medium text-hv-ink">{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </header>
       </div>
     );
@@ -282,8 +332,11 @@ export function ContractPaper({
   logo,
   meta,
   compact = false,
+  highlightSection,
   ...ctx
 }: PaperContext & {
+  /** Id of a section to tint (fades when cleared). */
+  highlightSection?: string | null;
   doc: ParsedContract;
   /** Small line above the title, e.g. the template name. */
   kicker?: string;
@@ -298,7 +351,9 @@ export function ContractPaper({
     <PaperProvider {...ctx}>
       <article className={`@container [overflow-wrap:anywhere] text-hv-body ${compact ? "text-[13.5px] leading-[1.7]" : "text-[15px] leading-[1.75]"}`}>
         {items.map((item, i) => (
-          <PaperPiece key={i} item={item} masthead={masthead} wideSignatures={!compact} />
+          <HighlightWrap key={i} on={!!highlightSection && item.section === highlightSection}>
+            <PaperPiece item={item} masthead={masthead} wideSignatures={!compact} />
+          </HighlightWrap>
         ))}
       </article>
     </PaperProvider>

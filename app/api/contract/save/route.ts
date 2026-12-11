@@ -71,7 +71,8 @@ export async function POST(req: NextRequest) {
     const templateLogic = getContractLogic(contractType);
 
     // Validate first
-    const validation = templateLogic.validate(formData);
+    // Add-on fields are required only when their add-on is selected.
+    const validation = templateLogic.validate(formData, Array.isArray(selectedClauses) ? selectedClauses : []);
     if (!validation.isValid) {
       return NextResponse.json({
         error: "Missing required fields",

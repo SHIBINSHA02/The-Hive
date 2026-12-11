@@ -20,6 +20,7 @@ type ContractContextType = {
   updateField: (key: string, value: string) => void;
   updateFields: (fields: Partial<PlaceholderValueMap>) => void;
   selectedClauses: string[];
+  /** Turns an add-on clause on or off; turning it on fills its empty fields with their defaults. */
   toggleClause: (clauseId: string) => void;
   resetForm: () => void;
   isInitialized: boolean; 
@@ -84,7 +85,9 @@ export function ContractProvider({
 
       if (savedClauses) {
         try {
-          setSelectedClauses(JSON.parse(savedClauses));
+          // Keep only clauses that are still add-ons (confidentiality, IP, etc. are now always included).
+          const ids: unknown = JSON.parse(savedClauses);
+          setSelectedClauses(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id in template.optionalClauses) : []);
         } catch (e) {
           console.error("Failed to restore clauses", e);
         }
@@ -108,12 +111,14 @@ export function ContractProvider({
         console.error("Failed to fetch user profile for auto-fill", err);
       }
 
-      setFormData(initialFormData);
+      // Old drafts may hold free text where a field is now a list; core fields get their defaults.
+      const clean = template.sanitizeValues(initialFormData);
+      setFormData({ ...clean, ...template.coreDefaults(clean) });
       setIsInitialized(true);
     }
 
     loadData();
-  }, [contractType]);
+  }, [contractType, template]);
 
   // Handle Role Auto-fill when creatorRole changes
   useEffect(() => {
@@ -160,19 +165,19 @@ export function ContractProvider({
   };
 
   const toggleClause = (clauseId: string) => {
-    setSelectedClauses((prev) => {
-      if (prev.includes(clauseId)) {
-        return prev.filter((id) => id !== clauseId);
-      }
-      return [...prev, clauseId];
-    });
+    const turningOn = !selectedClauses.includes(clauseId);
+    setSelectedClauses((prev) => (prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId]));
+    if (turningOn) {
+      const entry = template.clauseCatalog.find((c) => c.id === clauseId);
+      if (entry) setFormData((prev) => ({ ...prev, ...template.defaultsFor(entry.fields, prev) }));
+    }
   };
 
   const resetForm = () => {
     const storageKey = `contract_draft_${contractType}`;
     localStorage.removeItem(storageKey);
     localStorage.removeItem(`${storageKey}_clauses`);
-    setFormData({});
+    setFormData(template.coreDefaults({}));
     setSelectedClauses([]);
   };
 

@@ -13,7 +13,6 @@ export const REVIEW_INDEX = STEP_PATHS.length - 1;
 
 export type StepConfig = { step: number; title: string; description: string; fields: readonly string[] };
 
-export const clauseTitle = (id: string) => id.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 export const isFilled = (v?: string) => !!v && v.trim() !== "";
 
@@ -34,11 +33,12 @@ export function stepOfField(steps: readonly StepConfig[], key: string) {
 }
 
 export function useStepStatus() {
-  const { template, formData } = useContract();
+  const { template, formData, selectedClauses } = useContract();
 
   return useMemo(() => {
     const steps = template.templateConfig.steps as readonly StepConfig[];
-    const isRequired = (key: string) => !!template.contractPlaceholders[key]?.required;
+    // Required *now*: add-on fields only while their add-on is on, conditional fields only while shown.
+    const isRequired = (key: string) => template.isFieldRequired(key, formData, selectedClauses);
 
     const missing = steps.map((s) => s.fields.filter((k) => isRequired(k) && !isFilled(formData[k])));
     const totalRequired = steps.reduce((n, s) => n + s.fields.filter(isRequired).length, 0);
@@ -56,7 +56,7 @@ export function useStepStatus() {
       /** A step can be opened once every step before it is complete. */
       isReachable: (i: number) => firstIncomplete === -1 || i <= firstIncomplete,
     };
-  }, [template, formData]);
+  }, [template, formData, selectedClauses]);
 }
 
 /** Sends the user back to the first unfinished step if they open a later step by URL. */

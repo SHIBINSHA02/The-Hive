@@ -10,8 +10,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, PanelLeft, Plus } from "lucide-react";
-import { PaperPiece, PaperProvider, flattenContract, type PaperItem } from "./ContractPaper";
-import type { ParsedContract } from "./parseContract";
+import { HighlightWrap, PaperPiece, PaperProvider, flattenContract, type CoverInfo, type PaperItem } from "./ContractPaper";
+import type { ParsedContract, Signatory } from "./parseContract";
 import { focusRing } from "./ui";
 
 // A4 at 96 dpi.
@@ -24,6 +24,19 @@ const CONTENT_W = PAGE_W - PAD_X * 2;
 const CONTENT_H = PAGE_H - PAD_TOP - PAD_BOTTOM;
 const GAP = 24; // between pages on the canvas
 const THUMB = 0.17;
+const STRIP_H = 52; // per-page initials strip, taken from the bottom of the content area
+const SIGN_H = 250; // final-page sign-off block
+
+/** What the downloaded PDF adds (chosen in the download dialog). The on-screen pages are never changed. */
+export type PdfExportOptions = {
+  /** Initials boxes for both parties at the foot of every page. */
+  signEveryPage: boolean;
+  /** A sign-off block for both parties at the bottom of the final page (replaces the document's own signature section). */
+  signFinalPage: boolean;
+  /** Small "Created using The Hive" line in every page footer. */
+  brandLabel: boolean;
+};
+export const DEFAULT_EXPORT_OPTIONS: PdfExportOptions = { signEveryPage: false, signFinalPage: true, brandLabel: true };
 
 // Page typography (fixed, so the pages look the same on every screen and in the PDF).
 const pageText = "@container [overflow-wrap:anywhere] text-[12.5px] leading-[1.7] text-hv-body";
@@ -43,24 +56,34 @@ type Props = {
   onExportEnd?: (ok: boolean) => void;
   /** Total pages, once laid out. */
   onPageCount?: (n: number) => void;
+  /** Section id to open at and tint (e.g. from the Clauses tab). A new value jumps again. */
+  focusSection?: string | null;
+  /** Extras for the downloaded PDF. */
+  exportOptions?: PdfExportOptions;
   className?: string;
 };
 
-function paginate(items: PaperItem[], heights: number[]): number[][] {
+/**
+ * Deals pieces onto pages of `room` px. `skip` leaves pieces out (e.g. the signature section when the PDF
+ * gets its own sign-off block). Returns the pages and how full the last one is.
+ */
+function paginate(items: PaperItem[], heights: number[], room = CONTENT_H, skip?: (item: PaperItem) => boolean) {
   const pages: number[][] = [[]];
   let used = 0;
-  items.forEach((item, i) => {
+  const kept = items.map((item, i) => ({ item, i })).filter(({ item }) => !skip?.(item));
+  kept.forEach(({ item, i }, k) => {
     const h = heights[i] ?? 0;
     // Keep a heading together with what follows it.
-    const need = item.kind === "heading" ? h + Math.min(heights[i + 1] ?? 0, CONTENT_H / 3) : h;
-    if (used > 0 && used + need > CONTENT_H) {
+    const next = kept[k + 1];
+    const need = item.kind === "heading" ? h + Math.min(next ? heights[next.i] ?? 0 : 0, room / 3) : h;
+    if (used > 0 && used + need > room) {
       pages.push([]);
       used = 0;
     }
     pages[pages.length - 1].push(i);
     used += h;
   });
-  return pages;
+  return { pages, lastUsed: used };
 }
 
 /** Copies every colour html2canvas can't read (oklch, oklab, color-mix, ...) as plain rgb, on the clone. */
@@ -87,20 +110,61 @@ function flattenColours(root: HTMLElement) {
       const v = cs[p];
       if (v && modern.test(v)) el.style[p] = toRgb(v);
     }
-    if (modern.test(cs.boxShadow)) el.style.boxShadow = "none";
+    // Rings and hairlines are box-shadows: convert their colours instead of dropping them.
+    if (modern.test(cs.boxShadow)) {
+      const fixed = cs.boxShadow.replace(/(?:oklch|oklab|lab|lch|color)\([^()]*\)/g, (c) => toRgb(c));
+      el.style.boxShadow = modern.test(fixed) ? "none" : fixed;
+    }
     if (modern.test(cs.backgroundImage)) el.style.backgroundImage = "none";
+    // html2canvas draws text a few pixels lower than the browser, so one-line text in a clipped box
+    // (truncate) loses its descenders: let it overflow instead.
+    if (cs.whiteSpace === "nowrap" && cs.overflow !== "visible") {
+      el.style.overflow = "visible";
+      el.style.textOverflow = "clip";
+    }
+    // It also mis-spaces tabular digits ("1 0", "2026-12 -10").
+    if (cs.fontVariantNumeric !== "normal") el.style.fontVariantNumeric = "normal";
   }
 }
 
-export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId, footer, fileName, exporting = false, onExportEnd, onPageCount, className = "" }: Props) {
+export function ContractPdfViewer({
+  doc,
+  fieldLabel,
+  title,
+  kicker,
+  logo,
+  refId,
+  footer,
+  fileName,
+  exporting = false,
+  onExportEnd,
+  onPageCount,
+  focusSection,
+  exportOptions = DEFAULT_EXPORT_OPTIONS,
+  className = "",
+}: Props) {
   const items = useMemo(() => flattenContract(doc), [doc]);
-  const masthead = useMemo(() => ({ title: doc.title, kicker, logo, meta: undefined }), [doc.title, kicker, logo]);
+  const signatories: Signatory[] = useMemo(() => doc.sections.flatMap((sec) => sec.signatories ?? []), [doc]);
+  // Page one opens with who the agreement is between and its key facts, not straight into clause text.
+  const cover: CoverInfo = useMemo(() => {
+    const roles: Record<string, string> = { "Party A": "Client", "Party B": "Contractor" };
+    const effective = signatories.map((s) => lineValue(s, /^date$/i)).find(Boolean);
+    return {
+      parties: signatories.map((s) => ({ label: s.party, role: roles[s.party], name: clean(s.name) })),
+      facts: [
+        ...(effective ? [{ label: "Effective date", value: fmtDate(effective) }] : []),
+        ...(refId ? [{ label: "Reference", value: refId }] : []),
+      ],
+    };
+  }, [signatories, refId]);
+  const masthead = useMemo(() => ({ title: doc.title, kicker, logo, meta: undefined, cover }), [doc.title, kicker, logo, cover]);
 
   const measureRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
 
-  const [pages, setPages] = useState<number[][]>([]);
+  const [heights, setHeights] = useState<number[] | null>(null);
+  const pages = useMemo(() => (heights ? paginate(items, heights).pages : []), [items, heights]);
   const [fit, setFit] = useState(0.8);
   const [zoom, setZoom] = useState<number | null>(null); // null = fit to width
   const [current, setCurrent] = useState(0);
@@ -122,8 +186,7 @@ export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId,
     const run = () => {
       const el = measureRef.current;
       if (!el) return;
-      const heights = Array.from(el.children).map((c) => (c as HTMLElement).getBoundingClientRect().height);
-      setPages(paginate(items, heights));
+      setHeights(Array.from(el.children).map((c) => (c as HTMLElement).getBoundingClientRect().height));
     };
     run();
     let alive = true;
@@ -167,6 +230,33 @@ export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId,
     requestAnimationFrame(() => canvasRef.current?.scrollTo({ top: page * (PAGE_H * (z ?? fit) + GAP) }));
   };
   const steps = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  // Jump to the page where the focused section starts, once the pages are laid out, and tint it a while.
+  const [tinted, setTinted] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusSection || !pages.length) return;
+    const first = items.findIndex((it) => it.section === focusSection);
+    if (first < 0) return;
+    const page = pages.findIndex((p) => p.includes(first));
+    if (page < 0) return;
+    // Wait a frame so fit-to-width has settled before scrolling.
+    const raf = requestAnimationFrame(() => {
+      const el = canvasRef.current;
+      if (!el) return;
+      // Inside the page, scroll so the section's first piece sits near the top.
+      const piece = el.querySelector<HTMLElement>(`[data-piece="${first}"]`);
+      const top = piece ? piece.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 24 : page * stride;
+      el.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      setCurrent(page);
+      setTinted(focusSection);
+    });
+    const t = setTimeout(() => setTinted(null), 3000);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusSection, pages]);
+
   const zoomIn = () => setZoomKeepPage(steps.find((s) => s > scale + 0.01) ?? 2);
   const zoomOut = () => setZoomKeepPage([...steps].reverse().find((s) => s < scale - 0.01) ?? 0.5);
 
@@ -209,10 +299,61 @@ export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId,
 
   const total = pages.length;
 
+  // ---------- the downloaded PDF's own layout (initials strip and sign-off block need room) ----------
+  const exportLayout = useMemo(() => {
+    if (!heights) return { pages: [] as number[][], signTop: 0 };
+    const { signEveryPage, signFinalPage } = exportOptions;
+    const room = CONTENT_H - (signEveryPage ? STRIP_H : 0);
+    const skip = signFinalPage ? (item: PaperItem) => item.kind === "signatures" : undefined;
+    const { pages: out, lastUsed } = paginate(items, heights, room, skip);
+    // The sign-off block follows straight after the last text on the final page (which gets no initials
+    // strip, since it's signed in full); if it doesn't fit there it starts the next page.
+    let signTop = lastUsed + 20;
+    if (signFinalPage && signTop + SIGN_H > CONTENT_H) {
+      out.push([]);
+      signTop = 0;
+    }
+    return { pages: out, signTop };
+  }, [items, heights, exportOptions]);
+  const exportPages = exportLayout.pages;
+
+  const renderExportPage = (indices: number[], n: number) => {
+    const last = n === exportPages.length - 1;
+    return (
+      <Page
+        n={n}
+        total={exportPages.length}
+        title={title}
+        refId={refId}
+        footer={footer}
+        brand={exportOptions.brandLabel}
+        strip={exportOptions.signEveryPage && !(last && exportOptions.signFinalPage) ? signatories : undefined}
+        signOff={last && exportOptions.signFinalPage ? signatories : undefined}
+        signOffTop={exportLayout.signTop}
+      >
+        {indices.map((i) => (
+          <PaperPiece key={i} item={items[i]} masthead={masthead} anchors={false} />
+        ))}
+      </Page>
+    );
+  };
+
   const renderPage = (indices: number[], n: number) => (
     <Page n={n} total={total} title={title} refId={refId} footer={footer}>
       {indices.map((i) => (
         <PaperPiece key={i} item={items[i]} masthead={masthead} anchors={false} />
+      ))}
+    </Page>
+  );
+  // Canvas pages (not the export copy): pieces carry a marker for jumping and can be tinted.
+  const renderCanvasPage = (indices: number[], n: number) => (
+    <Page n={n} total={total} title={title} refId={refId} footer={footer}>
+      {indices.map((i) => (
+        <div key={i} data-piece={i}>
+          <HighlightWrap on={!!tinted && items[i].section === tinted}>
+            <PaperPiece item={items[i]} masthead={masthead} anchors={false} />
+          </HighlightWrap>
+        </div>
       ))}
     </Page>
   );
@@ -315,7 +456,7 @@ export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId,
                     style={{ width: PAGE_W * scale, height: PAGE_H * scale }}
                   >
                     <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
-                      {renderPage(indices, n)}
+                      {renderCanvasPage(indices, n)}
                     </div>
                   </div>
                 ))}
@@ -339,8 +480,8 @@ export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId,
         {exporting && (
           <div aria-hidden="true" className="pointer-events-none fixed top-0" style={{ left: -10000 }} inert>
             <div ref={exportRef}>
-              {pages.map((indices, n) => (
-                <div key={n}>{renderPage(indices, n)}</div>
+              {exportPages.map((indices, n) => (
+                <div key={n}>{renderExportPage(indices, n)}</div>
               ))}
             </div>
           </div>
@@ -350,8 +491,101 @@ export function ContractPdfViewer({ doc, fieldLabel, title, kicker, logo, refId,
   );
 }
 
-/** One A4 sheet: running header, the pieces, footer with page number. */
-function Page({ n, total, title, refId, footer, children }: { n: number; total: number; title: string; refId?: string; footer?: string; children: ReactNode }) {
+/** The two parties for signing: the document's signatories, or plain Party A / Party B. */
+function signers(list?: Signatory[]): Signatory[] {
+  return list && list.length ? list : [{ party: "Party A", name: "", lines: [] }, { party: "Party B", name: "", lines: [] }];
+}
+/** "2026-12-10" -> "10 Dec 2026"; anything else as written. */
+function fmtDate(s: string) {
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return s;
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+const clean = (s: string) => (/\[MISSING:/.test(s) ? "" : s.replace(/[\u0001\u0002]/g, ""));
+const lineValue = (s: Signatory, re: RegExp) => clean(s.lines.find((l) => re.test(l.label))?.value ?? "");
+
+/** Initials boxes for each party, at the foot of a page's content area. */
+function InitialsStrip({ signatories }: { signatories: Signatory[] }) {
+  return (
+    <div className="absolute flex items-end gap-6 text-[9.5px] text-hv-muted" style={{ bottom: 78, left: PAD_X, right: PAD_X, height: STRIP_H - 10 }}>
+      <span className="pb-1 font-medium uppercase tracking-[0.14em]">Initials</span>
+      {signers(signatories).map((s, i) => (
+        <span key={i} className="flex min-w-0 flex-1 items-end gap-2">
+          <span className="shrink-0 pb-1">
+            {s.party}
+            {clean(s.name) && <span className="text-hv-sub"> · {clean(s.name)}</span>}
+          </span>
+          <span className="h-7 min-w-16 flex-1 rounded-[3px] border border-dashed border-hv-line-strong" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Signature, name, title and date lines for each party, at the bottom of the final page. */
+function SignOffBlock({ signatories, top }: { signatories: Signatory[]; top: number }) {
+  return (
+    <div className="absolute" style={{ top: PAD_TOP + top, left: PAD_X, right: PAD_X }}>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-hv-muted">Signed by the parties</p>
+      <div className="mt-3 grid grid-cols-2 gap-5">
+        {signers(signatories).map((s, i) => {
+          const signed = lineValue(s, /^signature$/i).match(/^DIGITALLY SIGNED\b.*?\bon\s+(.+)$/i)?.[1];
+          const row = (label: string, value: string) => (
+            <div className="flex items-end gap-2">
+              <span className="w-14 shrink-0 text-hv-muted">{label}</span>
+              <span className="min-h-[1.6em] min-w-0 flex-1 break-words border-b border-hv-line-strong pb-1 leading-[1.5] text-hv-ink">{value}</span>
+            </div>
+          );
+          return (
+            <div key={i} className="rounded-md p-3.5 text-[10.5px] ring-1 ring-hv-line">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-hv-muted">{s.party}</p>
+              <p className="mt-0.5 break-words text-[12px] font-medium leading-[1.5] text-hv-ink">{clean(s.name) || "\u00a0"}</p>
+              <div className="mt-2 space-y-2.5">
+                {signed ? (
+                  <div className="rounded bg-hv-green-soft px-2 py-1.5 font-medium text-hv-green">Signed digitally · {signed}</div>
+                ) : (
+                  <div className="flex items-end gap-2">
+                    <span className="w-14 shrink-0 text-hv-muted">Signature</span>
+                    <span className="h-9 flex-1 border-b border-hv-ink/60" />
+                  </div>
+                )}
+                {row("Name", lineValue(s, /signatory/i))}
+                {row("Title", lineValue(s, /^title$/i))}
+                {row("Date", "")}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** One A4 sheet: running header, the pieces, footer with page number. Export-only extras: brand label,
+ *  initials strip and the final sign-off block. */
+function Page({
+  n,
+  total,
+  title,
+  refId,
+  footer,
+  brand,
+  strip,
+  signOff,
+  signOffTop = 0,
+  children,
+}: {
+  n: number;
+  total: number;
+  title: string;
+  refId?: string;
+  footer?: string;
+  brand?: boolean;
+  strip?: Signatory[];
+  signOff?: Signatory[];
+  signOffTop?: number;
+  children: ReactNode;
+}) {
   return (
     <div className="relative overflow-hidden bg-white" style={{ width: PAGE_W, height: PAGE_H }}>
       <div className="absolute inset-x-0 top-0 flex items-end justify-between gap-6 text-[10px] text-hv-muted" style={{ height: 56, padding: `0 ${PAD_X}px` }}>
@@ -364,6 +598,9 @@ function Page({ n, total, title, refId, footer, children }: { n: number; total: 
         {children}
       </div>
 
+      {strip && <InitialsStrip signatories={strip} />}
+      {signOff && <SignOffBlock signatories={signOff} top={signOffTop} />}
+
       <div className="absolute h-px bg-hv-line" style={{ bottom: 64, left: PAD_X, right: PAD_X }} />
       <div className="absolute inset-x-0 flex items-center justify-between gap-6 text-[10px] text-hv-muted" style={{ bottom: 34, padding: `0 ${PAD_X}px` }}>
         <span className="truncate">{footer}</span>
@@ -371,6 +608,11 @@ function Page({ n, total, title, refId, footer, children }: { n: number; total: 
           Page {n + 1} of {total}
         </span>
       </div>
+      {brand && (
+        <p className="absolute inset-x-0 text-center text-[8.5px] tracking-[0.04em] text-hv-muted/80" style={{ bottom: 14 }}>
+          Created using <span className="font-semibold text-hv-sub">The Hive</span>
+        </p>
+      )}
     </div>
   );
 }

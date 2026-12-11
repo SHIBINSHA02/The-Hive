@@ -10,7 +10,12 @@ import { useContract } from "@/app/(protected)/dashboard/mycontracts/create-cont
 import { focusField } from "@/app/(protected)/dashboard/mycontracts/create-contract/_components/StepShell";
 import { STEP_PATHS, fieldHref, stepOfField, type StepConfig } from "@/app/(protected)/dashboard/mycontracts/create-contract/_components/useStepStatus";
 import { ContractPaper, MARK_END, MARK_START } from "./ContractPaper";
-import { parseContract } from "./parseContract";
+import { findSection, headingSlug, parseContract } from "./parseContract";
+
+/** Asks the live preview to scroll to (and briefly tint) the section an add-on clause writes. */
+export function showClauseInPreview(clauseId: string) {
+  window.dispatchEvent(new CustomEvent("clause-focus", { detail: clauseId }));
+}
 
 const NOT_TEXT = new Set(["COMPANY_LOGO", "BACKGROUND_IMAGE", "PARTY_A_SIGNATURE", "PARTY_B_SIGNATURE", "PAYMENT_SCHEDULE"]);
 
@@ -21,6 +26,7 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const blankIndex = useRef(0);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
 
   // FormField announces which field has focus.
   useEffect(() => {
@@ -53,13 +59,60 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
     }
   };
 
-  // Bring the field being edited into view (only when the focused field changes, not on every keystroke).
+  // Clause templates in use, to find which section a clause or field writes.
+  const clauseTexts = useMemo(() => {
+    const core = template.coreClauses as Record<string, string>;
+    const optional = template.optionalClauses as Record<string, string>;
+    return { ...core, ...Object.fromEntries(selectedClauses.filter((id) => id in optional).map((id) => [id, optional[id]])) };
+  }, [template, selectedClauses]);
+
+  const scrollToSection = (slug: string | null, tint: boolean) => {
+    const section = slug ? findSection(doc, slug) : undefined;
+    const el = section ? scrollRef.current?.querySelector(`[id="${section.id}"]`) : null;
+    if (!section || !el) return false;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (tint) setFlash(section.id);
+    return true;
+  };
+  const scrollRefFn = useRef(scrollToSection);
   useEffect(() => {
+    scrollRefFn.current = scrollToSection;
+  });
+
+  // Step 5's protection cards ask to show the section they write.
+  useEffect(() => {
+    const onClause = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const text = (template.optionalClauses as Record<string, string>)[id] ?? (template.coreClauses as Record<string, string>)[id];
+      if (text) scrollRefFn.current(headingSlug(text), true);
+    };
+    window.addEventListener("clause-focus", onClause);
+    return () => window.removeEventListener("clause-focus", onClause);
+  }, [template]);
+
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 2500);
+    return () => clearTimeout(t);
+  }, [flash]);
+
+  // Bring the field being edited into view (only when the focused field changes, not on every keystroke).
+  // Fields that only choose wording (lists, numbers inside a sentence) may have no highlighted text: then
+  // show the section that uses them.
+  useEffect(() => {
+    if (!activeKey) return;
     const t = setTimeout(() => {
-      scrollRef.current?.querySelector(".active-highlight")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const mark = scrollRef.current?.querySelector(".active-highlight");
+      if (mark) {
+        mark.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      const uses = new RegExp(`\\{\\{(?:#if\\s+!?)?${activeKey}\\b`);
+      const clause = Object.values(clauseTexts).find((text) => uses.test(text) && headingSlug(text));
+      if (clause) scrollRefFn.current(headingSlug(clause), false);
     }, 150);
     return () => clearTimeout(t);
-  }, [activeKey]);
+  }, [activeKey, clauseTexts]);
 
   const nextBlank = () => {
     const list = scrollRef.current?.querySelectorAll<HTMLElement>(".missing-token");
@@ -125,6 +178,7 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
               fieldLabel={fieldLabel}
               activeKey={activeKey}
               onBlank={onBlank}
+              highlightSection={flash}
             />
           </div>
         )}

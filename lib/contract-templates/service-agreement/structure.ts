@@ -34,6 +34,7 @@ export const contractStructure = [
   "background", // also known as "recitals"
   "definitions",
   "scope_of_services",
+  "acceptance",
 
   // Commercial Terms
   "payment_terms",

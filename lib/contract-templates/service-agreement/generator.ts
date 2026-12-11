@@ -11,7 +11,7 @@
 import { contractStructure, ClauseId } from "./structure";
 import { coreClauses, CoreClauseId } from "./clauses/core";
 import { optionalClauses, OptionalClauseId } from "./clauses/optional";
-import { PlaceholderKey, PlaceholderValueMap, contractPlaceholders } from "./placeholders";
+import { PlaceholderKey, PlaceholderValueMap } from "./placeholders";
 import { validatePlaceholders } from "./validatePlaceholders";
 
 /**
@@ -41,7 +41,7 @@ export function generateContract(input: GenerateContractInput): string {
    * We cast placeholderValues as the full Map for the validator's benefit,
    * but we only throw a hard error if isDraft is false (Final Generation).
    */
-  const validation = validatePlaceholders(placeholderValues as PlaceholderValueMap);
+  const validation = validatePlaceholders(placeholderValues as PlaceholderValueMap, selectedOptionalClauses);
 
   if (!validation.isValid && !isDraft) {
     const missing = validation.missingRequired.join(", ");
@@ -70,22 +70,22 @@ export function generateContract(input: GenerateContractInput): string {
   }
 
   /**
-   * STEP 3: Ordering
-   * Loop through the master structure and pick the text from our collection.
-   * This ensures Clause 1 always comes before Clause 2.
+   * STEP 3: Ordering + conditions
+   * Loop through the master structure, resolve each clause's {{#if}} blocks against the values,
+   * renumber its items and tidy blank lines. Clauses are joined with blank lines so sections end up
+   * separated by three empty lines, which is what parseContract splits on.
    */
   const orderedClauseTexts: string[] = [];
 
   for (const clauseId of contractStructure) {
     const clauseText = allClauses[clauseId];
     if (clauseText) {
-      orderedClauseTexts.push(clauseText);
+      orderedClauseTexts.push(prepareClause(clauseText, placeholderValues as Record<string, string | undefined>));
     }
   }
 
   /**
    * STEP 4: Assembly
-   * Join sections with double newlines for a clean legal layout.
    */
   let contractText = orderedClauseTexts.join("\n\n");
 
@@ -98,8 +98,8 @@ export function generateContract(input: GenerateContractInput): string {
   for (const key in placeholderValues) {
     const value = placeholderValues[key as PlaceholderKey];
     
-    // We only replace if there is actually a value (even an empty string)
-    if (value !== undefined) {
+    // Only filled values replace their token; an empty field stays a visible [MISSING] blank.
+    if (value !== undefined && String(value).trim() !== "") {
       const placeholderToken = `{{${key}}}`;
       // Split/Join is faster and safer for global replacement in large strings
       contractText = contractText.split(placeholderToken).join(String(value));
@@ -124,6 +124,50 @@ export function generateContract(input: GenerateContractInput): string {
   return contractText.trim();
 }
 
+// ------------------------------------------------------------------------------------------------
+// Clause text helpers
+// ------------------------------------------------------------------------------------------------
+
+/** Values as compared by conditions: trimmed, without the live preview's highlight markers. */
+const plain = (v?: string) => (v ?? "").replace(/[\u0001\u0002]/g, "").trim();
+
+const IF_BLOCK = /\{\{#if\s+(!?)([A-Z0-9_]+)(?:=([^}]*))?\}\}((?:(?!\{\{#if\s)[\s\S])*?)\{\{\/if\}\}/;
+
+/**
+ * Resolves {{#if KEY}}, {{#if !KEY}}, {{#if KEY=Value}} (each with an optional {{else}}), innermost
+ * first, so blocks can nest.
+ */
+export function resolveConditions(text: string, values: Record<string, string | undefined>): string {
+  let out = text;
+  for (let guard = 0; guard < 500; guard++) {
+    const m = out.match(IF_BLOCK);
+    if (!m || m.index === undefined) break;
+    const [whole, negate, key, expected, body] = m;
+    const value = plain(values[key]);
+    let pass = expected !== undefined ? value.toLowerCase() === expected.trim().toLowerCase() : value !== "";
+    if (negate) pass = !pass;
+    const [yes, no = ""] = body.split("{{else}}");
+    out = out.slice(0, m.index) + (pass ? yes : no) + out.slice(m.index + whole.length);
+  }
+  return out;
+}
+
+/**
+ * Resolves conditions, renumbers the "1. " items that start a line (so a dropped item leaves no gap)
+ * and keeps at most one blank line between paragraphs. The result starts and ends with a newline,
+ * like the clause sources.
+ */
+export function prepareClause(text: string, values: Record<string, string | undefined>): string {
+  let n = 0;
+  const body = resolveConditions(text, values)
+    .replace(/\r/g, "")
+    .replace(/^[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .replace(/^(\d+)\.(?=\s)/gm, () => `${++n}.`);
+  return `\n${body}\n`;
+}
+
 /**
  * Utility to find every placeholder mentioned in the text of a specific 
  * selection of clauses. Used to generate form fields dynamically.
@@ -138,6 +182,7 @@ export function getUsedPlaceholders(
   for (const key in coreClauses) {
     const text = coreClauses[key as CoreClauseId];
     for (const match of text.matchAll(placeholderPattern)) {
+      if (match[1].startsWith("#") || match[1].startsWith("/") || match[1] === "else") continue;
       foundPlaceholders.add(match[1] as PlaceholderKey);
     }
   }
@@ -147,6 +192,7 @@ export function getUsedPlaceholders(
     if (clauseId in optionalClauses) {
       const text = optionalClauses[clauseId as OptionalClauseId];
       for (const match of text.matchAll(placeholderPattern)) {
+      if (match[1].startsWith("#") || match[1].startsWith("/") || match[1] === "else") continue;
         foundPlaceholders.add(match[1] as PlaceholderKey);
       }
     }

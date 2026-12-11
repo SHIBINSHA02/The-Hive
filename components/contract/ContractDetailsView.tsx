@@ -47,6 +47,9 @@ import { Money } from "@/components/preferences/PreferencesProvider";
 import { getStage, getStatusLabel, formatDate, daysUntil, initials, getContractHref } from "@/components/dashboard/contractStatus";
 import { NextStepCard, PageShell, StickySide, pillBtn, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
 import LifecycleTimeline from "./LifecycleTimeline";
+import { headingSlug, parseContract, sectionSlug, sectionSummary } from "./parseContract";
+import { sentenceCase } from "./ContractPaper";
+import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
 
 /** A page-level action (Edit, Send for review, Delete, ...). Rendered as header buttons on larger
  *  screens and as the bottom action bar + "More" sheet on phones. */
@@ -339,6 +342,23 @@ function ContractDetailsViewInner({
   const statusLabel = getStatusLabel(data.contractStatus);
   const role = data.viewerRole ? ROLE_LABELS[data.viewerRole] : null;
   const clauses = data.clauses ?? [];
+  // The Clauses tab lists the sections of the actual document; each opens the reader at that section.
+  const parsedDoc = parseContract(data.contractContent || "");
+  const structuredDoc = parsedDoc.sections.filter((s) => s.heading).length >= 2;
+  const optionalTexts =
+    data.contractType && isValidContractType(data.contractType) ? getContractTemplate(data.contractType).optionalClauses : {};
+  const addedSlugs = new Set(clauses.map((id) => (optionalTexts[id] ? headingSlug(optionalTexts[id]) : null)).filter(Boolean));
+  let headingNo = 0;
+  const sectionRows = structuredDoc
+    ? parsedDoc.sections.map((s) => ({
+        slug: sectionSlug(s),
+        n: s.heading ? ++headingNo : null,
+        title: s.heading ? sentenceCase(s.heading.replace(/\s*\(.*\)$/, "")) : s.label,
+        summary: sectionSummary(s),
+        added: addedSlugs.has(sectionSlug(s)),
+      }))
+    : [];
+  const clauseCount = structuredDoc ? sectionRows.length : clauses.length;
   // The "Payment: ..." point only repeats the contract value, which is always shown with the key numbers.
   const keypoints = (data.keypoints ?? []).filter((k) => !(activeFinance && k.toLowerCase().trim().startsWith("payment:")));
   const start = formatDate(data.startDate);
@@ -358,7 +378,7 @@ function ContractDetailsViewInner({
     { key: "payments", label: "Payments", icon: CreditCard, count: totalMilestones || undefined },
     ...(canClose ? [{ key: "closeout" as const, label: "Close out", icon: CheckCircle2 }] : []),
     ...(hasDocTab ? [{ key: "document" as const, label: "Document", icon: FileText }] : []),
-    { key: "clauses", label: "Clauses", icon: ListChecks, count: clauses.length || undefined },
+    { key: "clauses", label: "Clauses", icon: ListChecks, count: clauseCount || undefined },
     { key: "history", label: "History", icon: HistoryIcon },
   ];
 
@@ -1130,8 +1150,36 @@ function ContractDetailsViewInner({
 
   const clausesTab = (
     <section className="p-5 sm:p-6">
-      <h2 className={heading}>Clauses</h2>
-      {clauses.length === 0 ? (
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className={heading}>Clauses</h2>
+        {structuredDoc && <p className="text-sm text-hv-sub">Open any clause to read it in the document.</p>}
+      </div>
+      {structuredDoc ? (
+        <ol className="-mx-2 mt-4">
+          {sectionRows.map((row) => (
+            <li key={row.slug}>
+              <Link
+                href={`${basePath}/document?section=${encodeURIComponent(row.slug)}`}
+                className={`group flex items-start gap-3 rounded-2xl px-2 py-3 transition-colors hover:bg-hv-chip sm:gap-4 ${focusRing}`}
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-hv-chip text-xs font-medium tabular-nums text-hv-sub group-hover:bg-hv-card">
+                  {row.n !== null ? String(row.n).padStart(2, "0") : <FileText className="size-3.5" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[15px] font-medium text-hv-ink">{row.title}</span>
+                    {row.added && (
+                      <span className="rounded-full bg-hv-brand-soft px-2 py-0.5 text-xs font-medium text-hv-brand">Added protection</span>
+                    )}
+                  </span>
+                  {row.summary && <span className="mt-0.5 line-clamp-2 block text-sm leading-relaxed text-hv-sub">{row.summary}</span>}
+                </span>
+                <ArrowRight className="mt-1.5 size-4 shrink-0 text-hv-muted transition-transform group-hover:translate-x-0.5 group-hover:text-hv-ink" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : clauses.length === 0 ? (
         <div className="mt-4">{emptyState(ListChecks, "No clauses", "Clauses extracted from the contract will be listed here.")}</div>
       ) : (
         <ol className="mt-4 divide-y divide-hv-line">

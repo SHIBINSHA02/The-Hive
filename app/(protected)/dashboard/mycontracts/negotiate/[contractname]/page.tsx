@@ -6,7 +6,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 
-import { Check, Clock, PenLine } from "lucide-react";
+import { Check, Clock, PenLine, Pencil } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
 import { LogoUpload, NextStepCard } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
@@ -98,6 +98,18 @@ export default function NegotiateContractPage() {
           tone: "primary",
           href: editorHref,
         },
+        // On your turn, edit the text right on the document page and send it as a proposal.
+        ...(data && data.currentTurn === me && ["sent_for_review", "in_negotiation"].includes(data.contractStatus ?? "")
+          ? [
+              {
+                key: "edit-document",
+                label: "Edit document",
+                icon: Pencil,
+                tone: "default" as const,
+                href: `/dashboard/mycontracts/negotiate/${encodeURIComponent(contractId)}/document?edit=1`,
+              },
+            ]
+          : []),
       ]}
     />
   );

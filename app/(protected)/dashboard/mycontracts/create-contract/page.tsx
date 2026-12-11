@@ -22,9 +22,11 @@ function readDraft(type: string): Draft | null {
     const data = JSON.parse(localStorage.getItem(storageKey(type)) || "{}") as Record<string, string>;
     const filledKeys = Object.keys(data).filter((k) => typeof data[k] === "string" && data[k].trim() !== "");
     if (filledKeys.length === 0) return null;
-    const placeholders = getContractTemplate(type).contractPlaceholders as Record<string, { required?: boolean }>;
-    const steps = getContractTemplate(type).templateConfig.steps as { fields: readonly string[] }[];
-    const requiredKeys = steps.flatMap((s) => s.fields).filter((k) => placeholders[k]?.required);
+    const template = getContractTemplate(type);
+    const clauses: unknown = JSON.parse(localStorage.getItem(`${storageKey(type)}_clauses`) || "[]");
+    const selected = Array.isArray(clauses) ? clauses.filter((c): c is string => typeof c === "string") : [];
+    const steps = template.templateConfig.steps as { fields: readonly string[] }[];
+    const requiredKeys = steps.flatMap((s) => s.fields).filter((k) => template.isFieldRequired(k, data, selected));
     return {
       filled: filledKeys.length,
       required: requiredKeys.length,
@@ -66,7 +68,10 @@ export default function CreateContractPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {templates.map((t) => {
           const draft = drafts[t.contractType];
-          const fieldCount = (t.steps as { fields: readonly string[] }[]).reduce((n, s) => n + s.fields.length, 0);
+          const fieldCount = getContractTemplate(t.contractType).templateConfig.steps.reduce(
+            (n: number, s: { fields: readonly string[] }) => n + s.fields.filter((k) => !getContractTemplate(t.contractType).contractPlaceholders[k]?.clause).length,
+            0
+          );
           return (
             <article key={t.contractType} className="flex min-h-[20rem] flex-col rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
               <div className="flex items-start justify-between gap-3">

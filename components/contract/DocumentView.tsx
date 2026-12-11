@@ -8,19 +8,40 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useParams, usePathname } from "next/navigation";
+import Link from "next/link";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AlertTriangle, AlignLeft, ListOrdered, Check, ChevronDown, Download, FileText, GitCompare, History, Loader2 } from "lucide-react";
+import {
+  AlertTriangle,
+  AlignLeft,
+  ListOrdered,
+  ListChecks,
+  Check,
+  ChevronDown,
+  Clock,
+  Download,
+  FileText,
+  GitCompare,
+  History,
+  Loader2,
+  Pencil,
+  Send,
+  X,
+} from "lucide-react";
+import { diffText } from "@/lib/contractVersions";
+import DocumentEditor from "./DocumentEditor";
+import HighlightEditor from "./HighlightEditor";
 import { Money } from "@/components/preferences/PreferencesProvider";
 import { formatDate, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
 import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
 import type { Contract, Financial } from "@/types/contract";
 import { useUrlChoice } from "@/lib/useUrlState";
-import { ContractPaper } from "./ContractPaper";
+import { ContractPaper, sentenceCase } from "./ContractPaper";
 import { ContractOutline } from "./ContractOutline";
-import { ContractPdfViewer } from "./ContractPdfViewer";
-import { parseContract } from "./parseContract";
+import { ContractPdfViewer, DEFAULT_EXPORT_OPTIONS, type PdfExportOptions } from "./ContractPdfViewer";
+import DownloadDialog from "./DownloadDialog";
+import { findSection, parseContract } from "./parseContract";
 import DiffView from "./DiffView";
 import { describeVersion, versionsOf } from "./versionLabels";
 import { PageShell, chip, focusRing, tile, useToast, BackLink } from "./ui";
@@ -69,6 +90,8 @@ function DocumentPage() {
   const [downloading, setDownloading] = useState(false); // text-only documents
   const [exporting, setExporting] = useState(false); // laid-out pages
   const [pageCount, setPageCount] = useState<number | null>(null);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [exportOptions, setExportOptions] = useState<PdfExportOptions>(DEFAULT_EXPORT_OPTIONS);
   const [contentsOpen, setContentsOpen] = useState(false); // phones/tablets, text view
 
   useEffect(() => {
@@ -81,10 +104,11 @@ function DocumentPage() {
   const [baseIndex, setBaseIndex] = useState<number | null>(null);
     const [view, setView] = useUrlChoice("view", "pages", ["pages", "text", "changes"] as const);
 
-  useEffect(() => {
-    (async () => {
+  // `quiet` reloads (after sending changes) keep the page on screen instead of showing the skeleton.
+  const load = useCallback(
+    async (quiet = false) => {
       try {
-        setLoading(true);
+        if (!quiet) setLoading(true);
         const res = await fetch(`/api/contracts/${contractId}`, { cache: "no-store" });
         if (!res.ok) throw new Error("We couldn't load this contract.");
         const data = await res.json();
@@ -95,15 +119,116 @@ function DocumentPage() {
       } finally {
         setLoading(false);
       }
-    })();
-  }, [contractId]);
+    },
+    [contractId]
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const content = contract?.contractContent ?? "";
+
+  // ---------- editing ----------
+  // Drafts are edited in the draft editor (owner only). In negotiation, whoever's turn it is edits right
+  // here and sends the result as a proposal, which hands the turn to the other side (PATCH /api/contracts/[id]).
+  const status = contract?.contractStatus ?? "";
+  const side = contract?.viewerRole === "owner" ? "owner" : "partyB";
+  const other = contract?.counterpartyName || "The other party";
+  const canEditDraft = status === "draft" && contract?.viewerRole === "owner";
+  const negotiating = status === "sent_for_review" || status === "in_negotiation";
+  const myTurn = negotiating && (!contract?.currentTurn || contract.currentTurn === side);
+  const draftEditHref = `/dashboard/mycontracts/draft/${encodeURIComponent(contractId)}/edit`;
+
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
+  const [editView, setEditView] = useState<"edit" | "changes">("edit");
+  const [sending, setSending] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const dirty = editing && draft !== content;
+  const draftStat = useMemo(() => (dirty ? diffText(content, draft) : null), [dirty, content, draft]);
+
+  const startEditing = () => {
+    setDraft(content);
+    setNote("");
+    setEditView("edit");
+    setConfirmDiscard(false);
+    setEditing(true);
+    document.getElementById("doc-main")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const stopEditing = () => {
+    setEditing(false);
+    setConfirmDiscard(false);
+  };
+
+  // Links like .../document?edit=1 open straight into editing when it's your turn.
+  const wantsEdit = useSearchParams().get("edit") === "1";
+  useEffect(() => {
+    if (wantsEdit && myTurn && !editing && contract) startEditing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsEdit, myTurn, contract?.contractId]);
+
+  // Warn before leaving with unsent changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const sendProposal = async () => {
+    if (!dirty) return;
+    setSending(true);
+    try {
+      const res = await fetch(`/api/contracts/${contractId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contractContent: draft, message: note.trim() || undefined }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't send your changes.");
+      // Keep the AI search index in step with the new text; nothing waits on it.
+      fetch(`/api/contracts/${contractId}/reembed`, { method: "POST" }).catch(() => {});
+      stopEditing();
+      await load(true);
+      showToast("success", `Changes sent. It's now ${other}'s turn.`);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Couldn't send your changes.");
+    } finally {
+      setSending(false);
+    }
+  };
   const doc = useMemo(() => parseContract(content), [content]);
   // Template-made contracts have CAPS section headings; anything else is shown as markdown.
   const structured = doc.sections.filter((s) => s.heading).length >= 2;
 
-  const handleDownload = async () => {
+  // ?section=payment-terms (from the contract's Clauses tab): open the document at that section.
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const sectionParam = searchParams.get("section");
+  const focused = sectionParam && structured ? findSection(doc, sectionParam) : undefined;
+  const focusedId = focused?.id ?? null;
+  const [textTint, setTextTint] = useState<string | null>(null);
+  const textMode = view === "text" || !structured;
+  useEffect(() => {
+    if (!focusedId || !textMode) return;
+    const go = setTimeout(() => {
+      document.getElementById(focusedId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTextTint(focusedId);
+    }, 150);
+    const fade = setTimeout(() => setTextTint(null), 3300);
+    return () => {
+      clearTimeout(go);
+      clearTimeout(fade);
+    };
+  }, [focusedId, textMode]);
+  const clearSection = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("section");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  const handleDownload = async (brandLabel = true) => {
     setDownloading(true);
     try {
       const res = await fetch(`/api/contract/generate-pdf?contractId=${encodeURIComponent(contractId)}`, { cache: "no-store" });
@@ -114,6 +239,7 @@ function DocumentPage() {
         <div style="font-family: 'Times New Roman', serif; padding: 60px; line-height: 1.6; color: black; background: white;">
           <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 40px; font-size: 24px;">${escapeHtml(title)}</h1>
           <div style="white-space: pre-wrap; font-size: 14px;">${escapeHtml(fullText)}</div>
+          ${brandLabel ? '<p style="margin-top: 48px; text-align: center; font-size: 10px; color: #8a8a8a;">Created using <b>The Hive</b></p>' : ""}
         </div>`;
       const html2pdf = (await import("html2pdf.js")).default;
       await html2pdf()
@@ -208,7 +334,14 @@ function DocumentPage() {
   ];
 
   const busy = exporting || downloading;
-  const download = () => (structured ? setExporting(true) : handleDownload());
+  const download = () => setDownloadOpen(true);
+  const startDownload = (opts: PdfExportOptions) => {
+    setDownloadOpen(false);
+    if (structured) {
+      setExportOptions(opts);
+      setExporting(true);
+    } else handleDownload(opts.brandLabel);
+  };
 
   const infoCard = (
     <section className="rounded-[1.75rem] bg-hv-card p-5">
@@ -237,6 +370,31 @@ function DocumentPage() {
         </div>
       )}
 
+      {(canEditDraft || negotiating) && (
+        <>
+          {canEditDraft ? (
+            <Link href={draftEditHref} className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`}>
+              <Pencil className="size-4" /> Edit draft
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={startEditing}
+              disabled={!myTurn}
+              className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:cursor-not-allowed disabled:bg-hv-chip disabled:text-hv-muted ${focusRing}`}
+            >
+              <Pencil className="size-4" /> Edit &amp; propose changes
+            </button>
+          )}
+          {negotiating && !myTurn && (
+            <p className="mt-2 flex items-start gap-1.5 text-sm text-hv-sub">
+              <Clock className="mt-0.5 size-3.5 shrink-0" />
+              {other} is reviewing it. You can edit when they send it back.
+            </p>
+          )}
+        </>
+      )}
+
       <button
         type="button"
         onClick={download}
@@ -249,21 +407,167 @@ function DocumentPage() {
     </section>
   );
 
+  // ---------- while editing (negotiation, your turn) ----------
+  const segBtnSmall = (on: boolean) =>
+    `inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors disabled:opacity-40 ${focusRing} ${
+      on ? "bg-hv-card text-hv-ink shadow-sm" : "text-hv-sub hover:text-hv-ink"
+    }`;
+
+  const editCard = (
+    <section className="rounded-[1.75rem] bg-hv-card p-5">
+      <p className="flex items-center gap-1.5 text-sm font-medium text-hv-brand">
+        <Pencil className="size-3.5" /> Proposing changes
+      </p>
+      <h1 className="mt-2 break-words text-xl font-medium leading-snug tracking-[-0.02em] text-hv-ink">{title}</h1>
+      <p className="mt-1 text-sm tabular-nums text-hv-sub">
+        {draftStat ? (
+          <>
+            <span className="text-hv-green">+{draftStat.additions}</span> <span className="text-hv-red">−{draftStat.deletions}</span> lines changed
+            from version {latest.revision}
+          </>
+        ) : (
+          "No changes yet. Click any section of the document to edit it."
+        )}
+      </p>
+
+      <label className="mt-4 block">
+        <span className="mb-1.5 block text-sm font-medium text-hv-ink">
+          Message to {other} <span className="font-normal text-hv-sub">(optional)</span>
+        </span>
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          rows={3}
+          maxLength={500}
+          placeholder="e.g. Moved the second payment to February and capped revisions at two rounds."
+          className="w-full resize-y rounded-xl bg-hv-chip px-3.5 py-2.5 text-sm text-hv-ink outline-none transition focus:bg-white focus:outline-2 focus:outline-hv-brand"
+        />
+      </label>
+
+      <button
+        type="button"
+        onClick={sendProposal}
+        disabled={!dirty || sending}
+        className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
+      >
+        {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+        {sending ? "Sending…" : `Send to ${other}`}
+      </button>
+
+      {confirmDiscard ? (
+        <div role="alertdialog" aria-label="Discard your changes?" className="mt-2 flex items-center gap-2 rounded-full bg-hv-red-soft p-1.5 pl-4 text-sm">
+          <span className="flex-1 text-hv-ink">Discard your changes?</span>
+          <button type="button" onClick={stopEditing} className={`h-8 rounded-full bg-hv-red px-3.5 font-medium text-white hover:opacity-90 ${focusRing}`}>
+            Discard
+          </button>
+          <button type="button" onClick={() => setConfirmDiscard(false)} className={`h-8 rounded-full px-3 font-medium text-hv-sub hover:bg-hv-card ${focusRing}`}>
+            Keep
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => (dirty ? setConfirmDiscard(true) : stopEditing())}
+          disabled={sending}
+          className={`mt-2 flex h-11 w-full items-center justify-center rounded-full px-4 text-sm font-medium text-hv-sub transition-colors hover:bg-hv-chip hover:text-hv-ink ${focusRing}`}
+        >
+          {dirty ? "Discard changes" : "Stop editing"}
+        </button>
+      )}
+
+      <p className="mt-3 text-xs leading-relaxed text-hv-muted">
+        Sending creates version {latest.revision + 1} and gives {other} the turn. Any approvals of the current version are reset.
+      </p>
+    </section>
+  );
+
+  const editPanel = (
+    <section className="rounded-[1.75rem] bg-hv-card p-3 sm:p-4" aria-labelledby="edit-title">
+      <div className="flex flex-wrap items-center gap-2 px-2 pb-2 pt-2 sm:px-3">
+        <h2 id="edit-title" className="mr-auto text-xl font-medium tracking-[-0.03em] text-hv-ink">
+          Edit contract
+        </h2>
+        <div role="tablist" aria-label="Editing view" className="flex gap-1 rounded-full bg-hv-chip p-1">
+          <button type="button" role="tab" aria-selected={editView === "edit"} onClick={() => setEditView("edit")} className={segBtnSmall(editView === "edit")}>
+            <Pencil className="size-3.5" /> Edit
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={editView === "changes"}
+            onClick={() => setEditView("changes")}
+            disabled={!dirty}
+            className={segBtnSmall(editView === "changes")}
+          >
+            <GitCompare className="size-3.5" /> Review changes
+            {draftStat && <span className="tabular-nums text-hv-muted">{draftStat.additions + draftStat.deletions}</span>}
+          </button>
+        </div>
+      </div>
+      {editView === "changes" && dirty ? (
+        <div className="px-1 pb-1 pt-2">
+          <DiffView
+            oldText={content}
+            newText={draft}
+            oldLabel={`version ${latest.revision}`}
+            newLabel="your changes"
+            emptyMessage="You haven't changed anything yet."
+          />
+        </div>
+      ) : structured ? (
+        <DocumentEditor
+          value={draft}
+          onChange={setDraft}
+          fieldLabel={fieldLabel}
+          kicker={contract.companyName || undefined}
+          logo={contract.companyLogoUrl || undefined}
+          fallbackTitle={title}
+        />
+      ) : (
+        <div className="pt-2">
+          <HighlightEditor value={draft} onChange={setDraft} base={content} />
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <PageShell>
       {backLink}
-      <div id="doc-top" className="scroll-mt-24 xl:hidden">{infoCard}</div>
+      <div id="doc-top" className="scroll-mt-24 xl:hidden">{editing ? editCard : infoCard}</div>
 
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
         {/* ---------- PAGES / TEXT / CHANGES ---------- */}
         <div id="doc-main" className="min-w-0 scroll-mt-24">
+          {focused && mode !== "changes" && !editing && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-full bg-hv-brand-soft py-1.5 pl-4 pr-1.5 text-sm">
+              <span className="min-w-0 flex-1 truncate text-hv-ink">
+                <span className="text-hv-sub">Showing </span>
+                <span className="font-medium">{focused.heading ? sentenceCase(focused.heading.replace(/\s*\(.*\)$/, "")) : focused.label}</span>
+              </span>
+              <Link
+                href={`${backHref}?tab=clauses`}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full bg-hv-card px-3 font-medium text-hv-ink hover:bg-hv-chip ${focusRing}`}
+              >
+                <ListChecks className="size-4" /> All clauses
+              </Link>
+              <button
+                type="button"
+                onClick={clearSection}
+                aria-label="Stop highlighting this clause"
+                className={`grid size-8 place-items-center rounded-full text-hv-sub hover:bg-hv-card hover:text-hv-ink ${focusRing}`}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
           {/* The page viewer stays mounted (off-screen) in the other views so Download PDF always gives the laid-out pages. */}
           {structured && (
             <div
-              aria-hidden={mode !== "pages" || undefined}
-              inert={mode !== "pages"}
-              className={mode === "pages" ? "" : "pointer-events-none fixed top-0 h-[40rem] w-[60rem]"}
-              style={mode === "pages" ? undefined : { left: -10000 }}
+              aria-hidden={mode !== "pages" || editing || undefined}
+              inert={mode !== "pages" || editing}
+              className={mode === "pages" && !editing ? "" : "pointer-events-none fixed top-0 h-[40rem] w-[60rem]"}
+              style={mode === "pages" && !editing ? undefined : { left: -10000 }}
             >
               <ContractPdfViewer
                 doc={doc}
@@ -277,11 +581,15 @@ function DocumentPage() {
                 exporting={exporting}
                 onExportEnd={onExportEnd}
                 onPageCount={setPageCount}
+                focusSection={mode === "pages" ? focusedId : null}
+                exportOptions={exportOptions}
                 className="h-[calc(100dvh-11rem)] min-h-[28rem] md:h-[calc(100dvh-8.5rem)]"
               />
             </div>
           )}
-          {showChanges && base ? (
+          {editing ? (
+            editPanel
+          ) : showChanges && base ? (
             <section className="overflow-hidden rounded-[1.75rem] bg-hv-card">
               <div className="flex flex-wrap items-center gap-3 border-b border-hv-line px-5 py-4">
                 <div className="min-w-0 flex-1">
@@ -326,6 +634,7 @@ function DocumentPage() {
               {structured ? (
                 <ContractPaper
                   doc={doc}
+                  highlightSection={textTint}
                   kicker={contract.companyName || undefined}
                   logo={contract.companyLogoUrl || undefined}
                   meta={refId ? `Ref ${refId}` : undefined}
@@ -350,10 +659,10 @@ function DocumentPage() {
         </div>
 
         {/* ---------- SIDE PANEL ---------- */}
-        <aside className="flex flex-col gap-3 xl:sticky xl:top-3 xl:max-h-[calc(100dvh-1.5rem)] xl:overflow-y-auto">
-          <div className="hidden xl:block">{infoCard}</div>
+        <aside className="hv-scroll-thin flex flex-col gap-3 xl:sticky xl:top-3 xl:max-h-[calc(100dvh-1.5rem)] xl:overflow-y-auto xl:pr-1">
+          <div className="hidden xl:block">{editing ? editCard : infoCard}</div>
 
-          {mode === "text" && structured && (
+          {mode === "text" && structured && !editing && (
             <section className="hidden rounded-[1.75rem] bg-hv-card p-2 pt-4 xl:block">
               <ContractOutline sections={doc.sections} />
             </section>
@@ -440,7 +749,7 @@ function DocumentPage() {
       </div>
 
       {/* ---------- CONTENTS (below xl, text view) ---------- */}
-      {mode === "text" && structured && (
+      {mode === "text" && structured && !editing && (
         <>
           <button
             type="button"
@@ -464,6 +773,15 @@ function DocumentPage() {
             </div>
           )}
         </>
+      )}
+
+      {downloadOpen && (
+        <DownloadDialog
+          pageCount={structured ? pageCount : null}
+          canSign={structured}
+          onClose={() => setDownloadOpen(false)}
+          onDownload={startDownload}
+        />
       )}
 
       {toast}

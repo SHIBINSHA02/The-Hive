@@ -13,7 +13,7 @@ import { aiFillPlaceholders as aiFillService } from "./service-agreement/aiFillP
 
 // Define a generic shape so future contracts (like NDA) don't cause TS errors
 export interface ContractLogicModule {
-  validate: (input: any) => { 
+  validate: (input: any, selectedClauses?: readonly string[]) => { 
     isValid: boolean; 
     missingRequired: string[]; 
     datatypeErrors: any[] 

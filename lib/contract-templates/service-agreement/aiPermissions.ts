@@ -18,10 +18,11 @@
 
 import { PlaceholderKey } from "./placeholders";
 
-export const placeholderAIPermissions: Record<
+// Fields not listed here (numbers, choices, add-on settings) are never filled or refined by AI.
+export const placeholderAIPermissions: Partial<Record<
   PlaceholderKey,
   { allowAI: boolean; reason: string }
-> = {
+>> = {
   AGREEMENT_TITLE: {
     allowAI: true,
     reason: "Safe. AI can suggest a professional agreement title.",
@@ -143,7 +144,7 @@ export const placeholderAIPermissions: Record<
   },
 
   DISPUTE_RESOLUTION_METHOD: {
-    allowAI: true,
+    allowAI: false,
     reason: "AI may suggest dispute methods, but user must confirm.",
   },
   ARBITRATION_LOCATION: {
@@ -152,7 +153,7 @@ export const placeholderAIPermissions: Record<
   },
 
   NOTICE_METHOD: {
-    allowAI: true,
+    allowAI: false,
     reason: "AI may format notice clause wording.",
   },
   NOTICE_ADDRESS_PARTY_A: {

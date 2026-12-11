@@ -35,9 +35,16 @@ export interface ContractTemplateModule {
   contractPlaceholders: any;
   placeholderAIPermissions: any;
   generateContract: (input: serviceAgreement.GenerateContractInput) => string;
-  validatePlaceholders: (values: any) => { isValid: boolean; missingRequired: string[]; datatypeErrors: any[] };
+  validatePlaceholders: (values: any, selectedClauses?: readonly string[]) => { isValid: boolean; missingRequired: string[]; datatypeErrors: any[] };
   optionalClauses: Record<string, string>;
   coreClauses: Record<string, string>;
+  /** Add-on clauses as the builder shows them (title, summary, fields). */
+  clauseCatalog: serviceAgreement.ClauseCatalogEntry[];
+  isFieldActive: (key: string, values: Partial<Record<string, string>>, selectedClauses?: readonly string[]) => boolean;
+  isFieldRequired: (key: string, values: Partial<Record<string, string>>, selectedClauses?: readonly string[]) => boolean;
+  defaultsFor: (keys: readonly string[], values: Partial<Record<string, string>>) => Record<string, string>;
+  coreDefaults: (values: Partial<Record<string, string>>) => Record<string, string>;
+  sanitizeValues: <T extends Partial<Record<string, string>>>(values: T) => T;
 }
 
 export const TEMPLATE_REGISTRY = {

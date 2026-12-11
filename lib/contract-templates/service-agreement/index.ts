@@ -47,12 +47,15 @@ export { contractStructure } from "./structure";
 export { placeholderAIPermissions } from "./aiPermissions";
 export { coreClauses } from "./clauses/core";
 export { optionalClauses } from "./clauses/optional";
+export { clauseCatalog, catalogEntry } from "./clauseCatalog";
+export type { ClauseCatalogEntry } from "./clauseCatalog";
 
 // ============================================
 // FUNCTION EXPORTS
 // ============================================
 
 export { validatePlaceholders } from "./validatePlaceholders";
+export { isFieldActive, isFieldRequired, defaultsFor, coreDefaults, sanitizeValues } from "./fieldRules";
 export { aiFillPlaceholders } from "./aiFillPlaceholders";
 export { generateContract, getUsedPlaceholders } from "./generator";
 export { createGeminiClient } from "./geminiClient";
@@ -92,8 +95,8 @@ export const templateConfig = {
       title: "Payment Terms",
       description: "Financial details and payment schedule",
       fields: [
-        "PAYMENT_AMOUNT", "PAYMENT_CURRENCY", "PAYMENT_SCHEDULE", 
-        "PAYMENT_METHOD", "LATE_PAYMENT_INTEREST", "TAXES_DESCRIPTION",
+        "PAYMENT_AMOUNT", "PAYMENT_CURRENCY", "PAYMENT_SCHEDULE",
+        "PAYMENT_METHOD", "INVOICE_DUE_DAYS", "LATE_PAYMENT_INTEREST", "TAXES_DESCRIPTION", "EXPENSES_POLICY",
       ],
     },
     {
@@ -101,18 +104,26 @@ export const templateConfig = {
       title: "Legal Protection",
       description: "Important legal terms and protections",
       fields: [
-        "CONFIDENTIALITY_TERM", "IP_OWNERSHIP_MODEL", "LIABILITY_CAP", 
+        "CONFIDENTIALITY_TERM", "IP_OWNERSHIP_MODEL", "LIABILITY_CAP",
+        "TERMINATION_NOTICE_DAYS", "CURE_PERIOD_DAYS",
         "GOVERNING_LAW_STATE", "GOVERNING_LAW_COUNTRY", "DISPUTE_RESOLUTION_METHOD", "ARBITRATION_LOCATION",
       ],
     },
     {
       step: 5,
-      title: "Optional Clauses & Signatures",
-      description: "Additional clauses and signatory information",
+      title: "Notices, signatures & protections",
+      description: "Where notices go, who signs, and the extra protections you want written in",
       fields: [
         "NOTICE_METHOD", "NOTICE_ADDRESS_PARTY_A", "NOTICE_ADDRESS_PARTY_B",
-        "PARTY_A_SIGNATORY_NAME", "PARTY_A_SIGNATORY_TITLE", 
+        "PARTY_A_SIGNATORY_NAME", "PARTY_A_SIGNATORY_TITLE",
         "PARTY_B_SIGNATORY_NAME", "PARTY_B_SIGNATORY_TITLE",
+        // Add-on fields: only required while their add-on is on (fieldRules.ts).
+        "ACCEPTANCE_PERIOD_DAYS", "REVISION_ROUNDS", "WARRANTY_PERIOD_DAYS",
+        "INDEMNITY_TYPE", "INDEMNITY_NOTICE_DAYS",
+        "NON_SOLICIT_MONTHS", "NON_SOLICIT_SCOPE",
+        "DATA_PROTECTION_LAW", "DATA_BREACH_NOTICE_HOURS", "DPA_REQUIRED",
+        "FORCE_MAJEURE_NOTICE_DAYS", "FORCE_MAJEURE_TERMINATION_DAYS",
+        "ASSIGNMENT_POLICY",
       ],
     },
   ],

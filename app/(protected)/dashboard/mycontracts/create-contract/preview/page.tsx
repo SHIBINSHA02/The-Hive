@@ -15,7 +15,7 @@ import { LogoUpload, focusRing } from "@/components/contract/ui";
 import { initials } from "@/components/dashboard/contractStatus";
 import { formatCurrency } from "@/lib/currency";
 import { useContract } from "../_context/ContractContext";
-import { builderHref, clauseTitle, fieldHref, useStepStatus } from "../_components/useStepStatus";
+import { builderHref, fieldHref, useStepStatus } from "../_components/useStepStatus";
 
 type Toast = { kind: "success" | "error"; message: string } | null;
 
@@ -55,6 +55,7 @@ export default function ReviewPage() {
 
   const fieldLabel = (key: string) => String(template.contractPlaceholders[key]?.label ?? key).replace(/\s*\(optional\)\s*$/i, "");
   const required = missing.flatMap((keys) => keys);
+  const protections = template.clauseCatalog.filter((c) => selectedClauses.includes(c.id));
   const optionalBlanks = new Set(Array.from(text.matchAll(/\[MISSING:\s*([^\]]+?)\s*\]/g), (m) => m[1]).filter((k) => !required.includes(k)));
   const ready = required.length === 0;
   const blanksIn = (id: string) => {
@@ -288,12 +289,12 @@ export default function ReviewPage() {
               </p>
             </Glance>
 
-            <Glance label="Extra clauses" href={builderHref(type, 4)}>
-              {selectedClauses.length ? (
+            <Glance label="Protections" href={builderHref(type, 4)}>
+              {protections.length ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {selectedClauses.map((c) => (
-                    <span key={c} className="rounded-full bg-hv-chip px-2.5 py-1 text-xs font-medium text-hv-body">
-                      {clauseTitle(c)}
+                  {protections.map((c) => (
+                    <span key={c.id} className="rounded-full bg-hv-chip px-2.5 py-1 text-xs font-medium text-hv-body">
+                      {c.title}
                     </span>
                   ))}
                 </div>

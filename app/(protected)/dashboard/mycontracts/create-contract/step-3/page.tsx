@@ -14,9 +14,14 @@ export default function StepThreePage() {
 
       <PaymentSchedule />
 
-      <FieldGroup title="Terms">
+      <FieldGroup title="Invoices & late payment" hint="How Party B gets paid and what happens if payment is late.">
         <FormField fieldKey="PAYMENT_METHOD" />
-        <FormField fieldKey="LATE_PAYMENT_INTEREST" />
+        <FormField fieldKey="INVOICE_DUE_DAYS" />
+        <FormField fieldKey="LATE_PAYMENT_INTEREST" wide />
+      </FieldGroup>
+
+      <FieldGroup title="Taxes & expenses">
+        <FormField fieldKey="EXPENSES_POLICY" wide />
         <FormField fieldKey="TAXES_DESCRIPTION" />
       </FieldGroup>
     </StepShell>

@@ -1,6 +1,7 @@
 // validatePlaceholders.ts
 
-import { contractPlaceholders, PlaceholderKey, PlaceholderType } from "./placeholders";
+import { contractPlaceholders, PlaceholderKey, PlaceholderType, placeholderDef } from "./placeholders";
+import { isFieldActive, isFieldRequired } from "./fieldRules";
 
 /**
  * validatePlaceholders.ts
@@ -49,7 +50,15 @@ function isValidDate(value: string): boolean {
 /**
  * Helper: Checks if a value matches the required type.
  */
-function validateType(type: PlaceholderType, value: unknown): boolean {
+function validateType(type: PlaceholderType, value: unknown, options?: readonly string[]): boolean {
+  if (type === "number") {
+    return typeof value === "string" && /^\d+(\.\d+)?$/.test(value.trim());
+  }
+
+  if (type === "select") {
+    return typeof value === "string" && (!options || options.includes(value.trim()));
+  }
+
   if (type === "string" || type === "text") {
     return typeof value === "string" && value.trim().length > 0;
   }
@@ -70,26 +79,33 @@ function validateType(type: PlaceholderType, value: unknown): boolean {
  * Validates required placeholders + datatype correctness.
  */
 export function validatePlaceholders(
-  input: Partial<Record<PlaceholderKey, unknown>>
+  input: Partial<Record<PlaceholderKey, unknown>>,
+  selectedClauses: readonly string[] = []
 ): PlaceholderValidationResult {
+  const values = input as Partial<Record<string, string>>;
   const missingRequired: PlaceholderKey[] = [];
   const datatypeErrors: PlaceholderValidationError[] = [];
 
   for (const key in contractPlaceholders) {
     const placeholderKey = key as PlaceholderKey;
-    const { type, required } = contractPlaceholders[placeholderKey];
+    const { type } = contractPlaceholders[placeholderKey];
+    const options = placeholderDef(placeholderKey)?.options;
+
+    // Fields that don't apply (an add-on that's off, arbitration seat when going to court) are skipped.
+    if (!isFieldActive(placeholderKey, values, selectedClauses)) continue;
 
     const value = input[placeholderKey];
+    const empty = value === undefined || value === null || (typeof value === "string" && value.trim() === "");
 
     // Check missing required fields
-    if (required && (value === undefined || value === null || value === "")) {
+    if (isFieldRequired(placeholderKey, values, selectedClauses) && empty) {
       missingRequired.push(placeholderKey);
       continue;
     }
 
     // If value exists, validate datatype
-    if (value !== undefined && value !== null && value !== "") {
-      const valid = validateType(type, value);
+    if (!empty) {
+      const valid = validateType(type, value, options);
 
       if (!valid) {
         datatypeErrors.push({

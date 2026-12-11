@@ -131,3 +131,40 @@ export function parseContract(text: string): ParsedContract {
 
 /** "[MISSING: KEY]" markers the generator writes for empty fields. */
 export const MISSING_TOKEN = /\[MISSING:\s*([^\]]+?)\s*\]/g;
+
+/** Stable, readable name of a section for links: "payment-terms", "parties", "signatures". */
+export function sectionSlug(section: Section): string {
+  return section.id.replace(/^s-\d+-/, "");
+}
+
+/** Slug of the section a clause template writes (its first line is the heading), or null. */
+export function headingSlug(clauseText: string): string | null {
+  const first = clauseText.trim().split("\n")[0]?.trim() ?? "";
+  return HEADING.test(first) ? slug(first) : null;
+}
+
+/** The section with this slug (or full id). */
+export function findSection(doc: ParsedContract, slugOrId: string): Section | undefined {
+  return doc.sections.find((s) => s.id === slugOrId || sectionSlug(s) === slugOrId);
+}
+
+/** First sentence of a section's text, blanks shown as "…", at most `max` characters. */
+export function sectionSummary(section: Section, max = 160): string {
+  const parts: string[] = [];
+  for (const b of section.blocks) {
+    if (b.kind === "para") parts.push(b.text);
+    else if (b.kind === "clause") for (const p of b.parts) if (p.kind !== "table") parts.push(p.text);
+    if (parts.join(" ").length > max * 2) break;
+  }
+  if (!parts.length && section.signatories?.length) {
+    return section.signatories.map((s) => `${s.party}: ${s.name.replace(MISSING_TOKEN, "…")}`).join(" · ");
+  }
+  const text = parts
+    .join(" ")
+    .replace(MISSING_TOKEN, "…")
+    .replace(/[\u0001\u0002]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentence = text.match(/^.*?[.;](?=\s|$)/)?.[0] ?? text;
+  return sentence.length > max ? `${sentence.slice(0, max - 1).trimEnd()}…` : sentence;
+}

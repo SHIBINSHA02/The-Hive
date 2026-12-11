@@ -13,10 +13,11 @@ import { AlertTriangle, ArrowDown, Check, Loader2, Plus, Trash2 } from "lucide-r
 import { ContractPaper } from "@/components/contract/ContractPaper";
 import { parseContract } from "@/components/contract/parseContract";
 import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
-import { BackLink, PageShell, btnInk, btnLine, chip, focusRing, pageTitle, tile, useToast } from "@/components/contract/ui";
+import { BackLink, PageShell, btnInk, btnLine, focusRing, tile, useToast } from "@/components/contract/ui";
 import { inputClass } from "@/components/contract/FormField";
 import { SUPPORTED_CURRENCIES, getCurrencySymbol } from "@/lib/currency";
 import type { Contract } from "@/types/contract";
+import DocumentEditor from "@/components/contract/DocumentEditor";
 
 type Milestone = { title: string; amount: string; dueDate: string; isPaid: boolean };
 type Details = {
@@ -42,7 +43,7 @@ const TOKENS = /(\[MISSING:[^\]]*\])|^([A-Z][A-Z0-9 ()&,'’\-/]{2,80})$/gm;
  * (font, size, line height, padding, wrapping), or the highlights drift away from the text.
  */
 const editorText =
-  "font-mono text-[13.5px] leading-[1.75] px-5 py-5 sm:px-8 sm:py-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [tab-size:4]";
+  "font-sans text-[15px] leading-[1.75] px-5 py-5 sm:px-8 sm:py-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [tab-size:4]";
 
 /** Coloured copy of the text drawn behind the (transparent) textarea. */
 function Highlights({ text }: { text: string }) {
@@ -80,7 +81,8 @@ export default function EditDraftPage() {
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [triedSave, setTriedSave] = useState(false);
-  const [view, setView] = useState<"write" | "preview">("write");
+  // Template contracts open as the laid-out document ("document"); "write" is the plain text box.
+  const [viewChoice, setView] = useState<"document" | "write" | "preview">("document");
 
   // Fields this page doesn't edit are sent back unchanged.
   const [rest, setRest] = useState<Pick<Contract, "keypoints" | "clauses">>({ keypoints: [], clauses: [] });
@@ -165,6 +167,17 @@ export default function EditDraftPage() {
   const doc = useMemo(() => parseContract(details.contractContent), [details.contractContent]);
   // Template-made contracts have CAPS section headings; anything else is previewed as markdown.
   const structured = doc.sections.filter((x) => x.heading).length >= 2;
+  // Free-form text (e.g. uploads) has no sections to lay out: it uses Write / Preview.
+  const view = viewChoice === "document" && !structured ? "write" : viewChoice;
+  const viewTabs = structured
+    ? ([
+        ["document", "Document"],
+        ["write", "Plain text"],
+      ] as const)
+    : ([
+        ["write", "Write"],
+        ["preview", "Preview"],
+      ] as const);
   const blanks = (details.contractContent.match(/\[MISSING:[^\]]*\]/g) ?? []).length;
   const placeholders = (
     meta.contractType && isValidContractType(meta.contractType) ? getContractTemplate(meta.contractType).contractPlaceholders : {}
@@ -293,42 +306,53 @@ export default function EditDraftPage() {
   const showErr = (k: keyof Details) => (triedSave ? errors[k] : undefined);
   const saveLabel = saving ? "Saving…" : "Save changes";
 
+  // Like the Document page's info card: what this is, its state, and the actions.
+  const statusCard = (
+    <section className="rounded-[1.75rem] bg-hv-card p-5">
+      <p className="flex items-center gap-1.5 text-sm text-hv-sub">
+        <span className={`size-1.5 rounded-full ${dirty ? "bg-hv-brand" : "bg-hv-muted"}`} />
+        {dirty ? "Unsaved changes" : "Editing draft"}
+        <span aria-hidden="true">·</span>
+        <span className="tabular-nums">{words.toLocaleString()} words</span>
+      </p>
+      <h1 className="mt-2 break-words text-xl font-medium leading-snug tracking-[-0.02em] text-hv-ink">
+        {details.contractTitle.trim() || "Untitled contract"}
+      </h1>
+      <p className="mt-1 text-sm text-hv-sub">
+        Only you can see this draft until you send it for review.
+        {blanks > 0 && <span className="text-hv-blue"> {blanks} {blanks === 1 ? "blank" : "blanks"} left.</span>}
+      </p>
+      <div className="mt-4 hidden gap-2 md:flex">
+        <Link href={backHref} className={`${btnLine} flex-1`}>
+          Cancel
+        </Link>
+        <button type="button" onClick={handleSave} disabled={saving || !dirty} className={`${btnInk} flex-[1.6]`}>
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+          {saveLabel}
+        </button>
+      </div>
+    </section>
+  );
+
   /* --------------------------------- Page ---------------------------------- */
   return (
     <PageShell>
-      <header className="space-y-5">
-        {backLink}
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <p className={`${chip} gap-2`}>
-              <span className={`size-2 rounded-full ${dirty ? "bg-hv-brand" : "bg-hv-muted"}`} />
-              {dirty ? "Unsaved changes" : "Editing draft"}
-            </p>
-            <h1 className={`mt-4 break-words ${pageTitle}`}>{details.contractTitle.trim() || "Untitled contract"}</h1>
-            <p className="mt-2 text-[15px] text-hv-sub">Only you can see this draft until you send it for review.</p>
-          </div>
-          <div className="hidden shrink-0 gap-2 md:flex">
-            <Link href={backHref} className={btnLine}>
-              Cancel
-            </Link>
-            <button type="button" onClick={handleSave} disabled={saving || !dirty} className={btnInk}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-              {saveLabel}
-            </button>
-          </div>
-        </div>
-      </header>
+      {backLink}
 
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      {/* Same frame as the Document page: below xl the status card sits on top, from xl it heads the
+          sticky side panel. */}
+      <div className="xl:hidden">{statusCard}</div>
+
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
         {/* ------------------------------ Document ------------------------------ */}
-        <section className={`${tile} order-2 flex flex-col p-3 sm:p-4 lg:order-1`} aria-labelledby="doc-title">
+        <section className={`${tile} flex min-w-0 flex-col p-3 sm:p-4`} aria-labelledby="doc-title">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-2 px-2 pb-3 pt-2 sm:px-3">
             <h2 id="doc-title" className="mr-auto text-xl font-medium tracking-[-0.03em] text-hv-ink">
               Contract text
             </h2>
             <div className="flex gap-1 rounded-full bg-hv-chip p-1" role="tablist" aria-label="Editor view">
-              {(["write", "preview"] as const).map((v) => (
+              {viewTabs.map(([v, label]) => (
                 <button
                   key={v}
                   type="button"
@@ -339,7 +363,7 @@ export default function EditDraftPage() {
                     view === v ? "bg-hv-card text-hv-ink shadow-sm" : "text-hv-sub hover:text-hv-ink"
                   }`}
                 >
-                  {v === "write" ? "Write" : "Preview"}
+                  {label}
                 </button>
               ))}
             </div>
@@ -384,7 +408,16 @@ export default function EditDraftPage() {
             </div>
           )}
 
-          {view === "write" ? (
+          {view === "document" ? (
+            <DocumentEditor
+              value={details.contractContent}
+              onChange={(v) => set("contractContent", v)}
+              fieldLabel={fieldLabel}
+              kicker={details.companyName || undefined}
+              logo={meta.logo}
+              fallbackTitle={details.contractTitle || "Agreement"}
+            />
+          ) : view === "write" ? (
             <div className="relative rounded-2xl bg-hv-paper ring-1 ring-hv-line transition-shadow focus-within:bg-white focus-within:ring-2 focus-within:ring-hv-brand">
               <div ref={layerRef} aria-hidden="true" className={`${editorText} pointer-events-none absolute inset-0 text-hv-body`}>
                 <Highlights text={details.contractContent} />
@@ -442,7 +475,8 @@ export default function EditDraftPage() {
         </section>
 
         {/* ------------------------------ Sidebar ------------------------------- */}
-        <div className="order-1 space-y-3 lg:order-2">
+        <aside className="hv-scroll-thin flex flex-col gap-3 xl:sticky xl:top-3 xl:max-h-[calc(100dvh-1.5rem)] xl:overflow-y-auto xl:pr-1">
+          <div className="hidden xl:block">{statusCard}</div>
           <section className={tile} aria-labelledby="details-title">
             <h2 id="details-title" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
               Details
@@ -619,7 +653,7 @@ export default function EditDraftPage() {
               </p>
             )}
           </section>
-        </div>
+        </aside>
       </div>
 
       {/* Room so the last content isn't hidden behind the phone action bar. */}

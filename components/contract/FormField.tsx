@@ -26,7 +26,7 @@ export const inputClass =
   "w-full rounded-2xl bg-hv-chip px-4 py-3 text-[15px] text-hv-ink placeholder:text-hv-muted outline-none ring-1 ring-transparent transition-[background-color,box-shadow] hover:ring-hv-line-strong focus:bg-hv-card focus:ring-2 focus:ring-hv-brand disabled:cursor-not-allowed disabled:text-hv-sub disabled:hover:ring-transparent";
 
 export function FormField({ fieldKey, wide }: FormFieldProps) {
-  const { template, formData, updateField, contractType, userProfile, creatorRole } = useContract();
+  const { template, formData, updateField, contractType, userProfile, creatorRole, selectedClauses } = useContract();
   const showErrors = useShowErrors();
   const id = useId();
 
@@ -37,7 +37,9 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
   const [isRefining, setIsRefining] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
 
-  if (!config) return null;
+  // A field that doesn't apply right now (e.g. arbitration seat when disputes go to court) isn't shown.
+  if (!config || !template.isFieldActive(fieldKey, formData, selectedClauses)) return null;
+  const required = template.isFieldRequired(fieldKey, formData, selectedClauses);
 
   // Only the party that was filled from the selected role's profile is locked.
   let isLocked = false;
@@ -48,7 +50,10 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
   const isLong = config.type === "text";
   const isImage = config.type === "image";
   const label = String(config.label).replace(/\s*\(optional\)\s*$/i, "");
-  const invalid = showErrors && config.required && !value.trim();
+  const invalid = showErrors && required && !value.trim();
+  const isNumber = config.type === "number";
+  const options: readonly string[] | undefined = fieldKey === "PAYMENT_CURRENCY" ? undefined : config.options;
+  const helpId = `${id}-help`;
   const canRefine = aiPermission?.allowAI && value.trim().length > 5 && !isLocked;
 
   const announceFocus = () => window.dispatchEvent(new CustomEvent("field-focus", { detail: fieldKey }));
@@ -89,7 +94,7 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
             <Lock className="size-3" /> From your profile
           </span>
         ) : (
-          !config.required && <span className="text-sm text-hv-muted">Optional</span>
+          !required && <span className="text-sm text-hv-muted">Optional</span>
         )}
       </div>
 
@@ -108,6 +113,48 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
           />
         ) : isImage ? (
           <ImageInput id={id} value={value} disabled={isDisabled} onFocus={announceFocus} onChange={(v) => updateField(fieldKey, v)} />
+        ) : options ? (
+          <>
+            <select
+              id={id}
+              value={value}
+              onChange={(e) => updateField(fieldKey, e.target.value)}
+              onFocus={announceFocus}
+              className={`${fieldClass} appearance-none pr-10 ${value ? "" : "text-hv-muted"}`}
+              disabled={isDisabled}
+              aria-invalid={invalid || undefined}
+              aria-describedby={config.help ? helpId : undefined}
+            >
+              <option value="" disabled>
+                {config.placeholder}
+              </option>
+              {options.map((o) => (
+                <option key={o} value={o} className="text-hv-ink">
+                  {o}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-hv-sub" />
+          </>
+        ) : isNumber ? (
+          <div className="relative">
+            <input
+              id={id}
+              type="text"
+              inputMode="numeric"
+              value={value}
+              onChange={(e) => updateField(fieldKey, e.target.value.replace(/[^0-9.]/g, ""))}
+              onFocus={announceFocus}
+              className={`${fieldClass} tabular-nums ${config.unit ? "pr-20" : ""}`}
+              placeholder={config.placeholder}
+              disabled={isDisabled}
+              aria-invalid={invalid || undefined}
+              aria-describedby={config.help ? helpId : undefined}
+            />
+            {config.unit && (
+              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-hv-muted">{config.unit}</span>
+            )}
+          </div>
         ) : fieldKey === "PAYMENT_CURRENCY" ? (
           <>
             <select
@@ -142,6 +189,7 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
             placeholder={config.placeholder}
             disabled={isDisabled}
             aria-invalid={invalid || undefined}
+            aria-describedby={config.help ? helpId : undefined}
           />
         )}
 
@@ -179,6 +227,11 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
         {isRefining && <div className="absolute inset-0 cursor-wait rounded-2xl bg-hv-card/40" />}
       </div>
 
+      {config.help && !invalid && (
+        <p id={helpId} className="text-sm text-hv-muted">
+          {config.help}
+        </p>
+      )}
       {invalid && <p className="text-sm text-hv-red">Required</p>}
     </div>
   );

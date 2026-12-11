@@ -15,6 +15,11 @@ export default function StepFourPage() {
         <FormField fieldKey="LIABILITY_CAP" wide />
       </FieldGroup>
 
+      <FieldGroup title="Ending early" hint="How either side can end the agreement before the end date.">
+        <FormField fieldKey="TERMINATION_NOTICE_DAYS" />
+        <FormField fieldKey="CURE_PERIOD_DAYS" />
+      </FieldGroup>
+
       <FieldGroup title="Law & disputes" hint="Which law applies, and how disagreements are settled.">
         <FormField fieldKey="GOVERNING_LAW_STATE" />
         <FormField fieldKey="GOVERNING_LAW_COUNTRY" />
