@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, ArrowUpRight, FilePlus2, Inbox, Plus, RefreshCw, Route, ScanSearch } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, CalendarClock, FilePlus2, Inbox, Plus, RefreshCw, ScanSearch } from "lucide-react";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
 import { STAGES, formatDate, timeAgo } from "@/components/dashboard/contractStatus";
 
@@ -24,7 +24,7 @@ const SHORTCUTS = [
   { href: "/dashboard/mycontracts/create-contract", icon: FilePlus2, title: "New contract", text: "Draft one from a template" },
   { href: "/dashboard/other", icon: ScanSearch, title: "Analyze a contract", text: "Upload a file, spot risky clauses" },
   { href: "/dashboard/requests", icon: Inbox, title: "Requests", text: "Review what others sent you" },
-  { href: "/dashboard/lifecycle", icon: Route, title: "Lifecycle", text: "Payments, renewals and reminders" },
+  { href: "/dashboard/deadlines", icon: CalendarClock, title: "Deadlines & payments", text: "What's due, what's overdue, reminders" },
 ];
 
 const stageColour = (key: string) => STAGES.find((s) => s.key === key)?.dot ?? "bg-hv-muted";

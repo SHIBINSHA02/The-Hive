@@ -52,7 +52,7 @@ The-Hive (Next.js App)
 | `/dashboard/mycontracts` | `app/(protected)/dashboard/mycontracts/page.tsx` | View contracts |
 | `/dashboard/mycontracts/newcontract` | `app/(protected)/dashboard/mycontracts/newcontract/page.tsx` | Create new contract |
 | `/dashboard/requests` | `app/(protected)/dashboard/requests/page.tsx` | View requests |
-| `/dashboard/lifecycle` | `app/(protected)/dashboard/lifecycle/page.tsx` | Contract lifecycle |
+| `/dashboard/deadlines` | `app/(protected)/dashboard/deadlines/page.tsx` | Deadlines & payments: unpaid milestones and contract deadlines as one timeline, active contracts' payment progress, email reminders (data from `/api/deadlines`). `/dashboard/lifecycle` redirects here |
 | `/dashboard/notifications` | `app/(protected)/dashboard/notifications/page.tsx` | Notifications |
 | `/dashboard/settings` | `app/(protected)/dashboard/settings/page.tsx` | User settings |
 
