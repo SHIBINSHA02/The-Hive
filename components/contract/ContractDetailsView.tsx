@@ -4,8 +4,9 @@
 // (Overview · Payments · Document · Clauses) and a details sidebar. Hive AI opens in a drawer.
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { useUrlChoice } from "@/lib/useUrlState";
 import Image from "next/image";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
@@ -65,7 +66,16 @@ const inputCls =
 const ROLE_LABELS: Record<string, string> = { owner: "Owner", partyB: "Party B", client: "Client", contractor: "Contractor" };
 const currencySymbol = (c?: string) => (c === "INR" ? "₹" : c === "GBP" ? "£" : c === "EUR" ? "€" : "$");
 
-export default function ContractDetailsView({
+// useSearchParams needs a Suspense boundary in the App Router.
+export default function ContractDetailsView(props: ContractDetailsViewProps) {
+  return (
+    <Suspense fallback={null}>
+      <ContractDetailsViewInner {...props} />
+    </Suspense>
+  );
+}
+
+function ContractDetailsViewInner({
   contractId,
   data,
   finance,
@@ -90,7 +100,13 @@ export default function ContractDetailsView({
   // Sub-pages (document, conversation, risk check) hang off the contract's page, not the editor at .../negotiate.
   const basePath = pathname.replace(/\/negotiate$/, "");
   const [conversationPreview, setConversationPreview] = useState<ConversationType | null>(null);
-  const [activeTab, setActiveTab] = useState<TabKey>(isEditing ? "document" : "overview");
+  // The open tab lives in the URL (?tab=payments), so it survives reloads, works with Back and can be shared.
+  // The default tab (Overview; Document while editing) keeps a clean URL.
+  const [activeTab, setActiveTab] = useUrlChoice<TabKey>(
+    "tab",
+    isEditing ? "document" : "overview",
+    isEditing ? ["overview", "payments", "document", "clauses"] : ["overview", "payments", "clauses"],
+  );
   const [logoFailed, setLogoFailed] = useState(false);
 
   // --- AI CHAT STATES ---
@@ -104,11 +120,6 @@ export default function ContractDetailsView({
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
-
-  // Open the editor straight on the document when it becomes this user's turn.
-  useEffect(() => {
-    if (isEditing) setActiveTab("document");
-  }, [isEditing]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });

@@ -3,8 +3,9 @@
 // pill filters by stage, a section per stage, and the Hive AI drawer.
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -48,15 +49,25 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 const btnInk = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-brand px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`;
 const btnLine = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-card px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--hv-ink)] ${focusRing}`;
 
+// useSearchParams (tab/search in the URL) needs a Suspense boundary in the App Router.
 export default function ContractPage() {
+  return (
+    <Suspense fallback={null}>
+      <MyContracts />
+    </Suspense>
+  );
+}
+
+function MyContracts() {
   const router = useRouter();
 
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [activeTab, setActiveTab] = useState<"all" | StageKey>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  // Stage filter and search live in the URL (?stage=active&q=tesla).
+  const [activeTab, setActiveTab] = useUrlChoice<"all" | StageKey>("stage", "all", ["all", ...STAGES.map((s) => s.key)]);
+  const [searchQuery, setSearchQuery] = useUrlSearch("q");
   const [view, setView] = useState<ViewMode>("grid");
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -465,7 +476,7 @@ export default function ContractPage() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-6 left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
+          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-6 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
             toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
           }`}
         >

@@ -6,7 +6,6 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   X,
-  Menu,
   LayoutGrid,
   FileText,
   Inbox,
@@ -45,16 +44,16 @@ function isActive(pathname: string, href: string) {
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpen: () => void;
 }
 
-export default function Sidebar({ isOpen, onClose, onOpen }: SidebarProps) {
+export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { user } = useUser();
   const pathname = usePathname() ?? "";
 
   return (
     <>
       {/* ================= MOBILE TOP NAV ================= */}
+      {/* The menu opens from "More" in the bottom nav (components/BottomNav.tsx). */}
       <div className="fixed top-0 left-0 right-0 h-16 bg-white flex items-center justify-between px-4 z-30 md:hidden">
         <Link href="/" className="flex items-center">
           <Image
@@ -65,14 +64,6 @@ export default function Sidebar({ isOpen, onClose, onOpen }: SidebarProps) {
             className="object-contain"
           />
         </Link>
-
-        <button
-          onClick={onOpen}
-          className="p-2 text-gray-700 hover:bg-gray-100 rounded-md transition"
-          aria-label="Open Menu"
-        >
-          <Menu size={24} />
-        </button>
       </div>
 
       {/* ================= OVERLAY ================= */}

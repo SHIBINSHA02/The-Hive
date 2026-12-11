@@ -238,7 +238,7 @@ export default function PreviewPage() {
       </div>
 
       {/* MOBILE BOTTOM BAR */}
-      <div className="lg:hidden fixed bottom-6 left-6 right-6 h-16 bg-slate-900/90 backdrop-blur-xl rounded-2xl border border-white/10 flex items-center justify-around px-6 shadow-2xl z-50">
+      <div className="lg:hidden fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-6 right-6 md:bottom-6 h-16 bg-slate-900/90 backdrop-blur-xl rounded-2xl border border-white/10 flex items-center justify-around px-6 shadow-2xl z-50">
         <button onClick={handleSaveToDatabase} className="text-white p-2">
           <Save className="h-5 w-5" />
         </button>

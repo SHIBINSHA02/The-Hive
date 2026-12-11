@@ -187,7 +187,7 @@ export default function NegotiationPage() {
       {toast && (
         <div
           role="status"
-          className="hive-site fixed bottom-6 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl bg-hv-ink! px-4 py-3 text-sm text-white! shadow-lg"
+          className="hive-site fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-6 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl bg-hv-ink! px-4 py-3 text-sm text-white! shadow-lg"
         >
           {toast.kind === "success" ? (
             <CheckCircle2 className="size-4 shrink-0 text-hv-green" />

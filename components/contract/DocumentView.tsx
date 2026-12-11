@@ -4,7 +4,7 @@
 // Used by the .../[contractname]/document pages.
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
@@ -15,8 +15,18 @@ import { Money } from "@/components/preferences/PreferencesProvider";
 import { formatDate } from "@/components/dashboard/contractStatus";
 import type { Contract, Financial } from "@/types/contract";
 import { PageShell, chip, fillMin, focusRing, pageTitle, tile } from "./ui";
+import { useUrlChoice } from "@/lib/useUrlState";
 
+// useSearchParams (Current/Changes in the URL) needs a Suspense boundary in the App Router.
 export default function DocumentView() {
+  return (
+    <Suspense fallback={null}>
+      <DocumentPage />
+    </Suspense>
+  );
+}
+
+function DocumentPage() {
   const { contractname } = useParams();
   const contractId = decodeURIComponent(contractname as string);
   const pathname = usePathname();
@@ -26,7 +36,10 @@ export default function DocumentView() {
   const [finance, setFinance] = useState<Financial | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showChanges, setShowChanges] = useState(false);
+  // Current / Changes lives in the URL (?view=changes).
+  const [view, setView] = useUrlChoice("view", "current", ["current", "changes"] as const);
+  const showChanges = view === "changes";
+  const setShowChanges = (on: boolean) => setView(on ? "changes" : "current");
 
   useEffect(() => {
     (async () => {

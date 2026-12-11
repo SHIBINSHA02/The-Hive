@@ -1,5 +1,5 @@
 // app/(protected)/dashboard/page.tsx
-// Overview, top to bottom: greeting banner; what needs you; coming up + money; contracts by stage;
+// Overview, top to bottom: a compact header (date, greeting, actions, three number tiles); what needs you; coming up + money; contracts by stage;
 // recently updated + shortcuts. One request to /api/overview.
 // Same soft-tile look as My contracts / Requests (.hive-site colours, landing fonts).
 "use client";
@@ -77,21 +77,26 @@ export default function OverviewPage() {
   const [mainMoney, ...otherMoney] = data?.money ?? [];
   const inProgress = data?.stages.find((s) => s.key === "active")?.count ?? 0;
 
-  // One short line under the greeting, built from what's actually there.
-  const summary = data
-    ? [
-        attention.length > 0 ? `${attention.length} ${attention.length === 1 ? "thing needs" : "things need"} you` : "Nothing needs you right now",
-        inProgress > 0 ? `${inProgress} ${inProgress === 1 ? "contract" : "contracts"} in progress` : null,
-        mainMoney ? `${mainMoney.outstanding} outstanding` : null,
-      ].filter(Boolean)
-    : [];
-
   return (
     <div
-      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-12`}
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)]`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className="mx-auto w-full max-w-[100rem] space-y-10">
+      <div className="mx-auto w-full max-w-[100rem] space-y-3 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        {/* Header: placeholder until the overview has loaded, then it appears together with the rest. */}
+        {loading ? (
+          <HeroSkeleton />
+        ) : (
+          <Hero
+            greeting={greeting}
+            today={today}
+            name={data?.fullName ?? null}
+            needsYou={data ? attention.length : null}
+            inProgress={data ? inProgress : null}
+            outstanding={mainMoney?.outstanding ?? null}
+          />
+        )}
+
         {loading ? (
           <Skeleton />
         ) : error || !data ? (
@@ -107,42 +112,6 @@ export default function OverviewPage() {
           </section>
         ) : (
           <div className="space-y-3">
-            {/* ---------- BANNER ---------- */}
-            <header className="rounded-[1.75rem] bg-hv-brand px-6 py-8 text-white sm:px-10 sm:py-10">
-              <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-                <div className="min-w-0">
-                  {today && <p className="text-[15px] text-white/70">{today}</p>}
-                  <h1 className="mt-2 text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em]">
-                    {greeting}
-                    {data.fullName ? `, ${data.fullName}` : ""}.
-                  </h1>
-                  <p className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[15px] text-white/80">
-                    {summary.map((part, i) => (
-                      <span key={i} className="flex items-center gap-3">
-                        {i > 0 && <span className="size-1 rounded-full bg-white/40" aria-hidden />}
-                        {part}
-                      </span>
-                    ))}
-                  </p>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Link
-                    href="/dashboard/mycontracts"
-                    className={`inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.4)] transition-colors hover:bg-white/10 ${focusRing}`}
-                  >
-                    My contracts
-                  </Link>
-                  <Link
-                    href="/dashboard/mycontracts/create-contract"
-                    className={`inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-hv-brand transition-colors hover:bg-hv-brand-soft ${focusRing}`}
-                  >
-                    <Plus className="size-4" />
-                    New contract
-                  </Link>
-                </div>
-              </div>
-            </header>
-
             {/* ---------- NEEDS YOU (full width) ---------- */}
             <section aria-labelledby="needs-you" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
               <h2 id="needs-you" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
@@ -357,11 +326,6 @@ function Skeleton() {
   const line = "rounded-full bg-hv-chip";
   return (
     <div className="space-y-3" aria-busy="true" aria-label="Loading overview">
-      <div className="animate-pulse rounded-[1.75rem] bg-hv-brand/15 px-6 py-8 sm:px-10 sm:py-10">
-        <div className="h-4 w-40 rounded-full bg-white/60" />
-        <div className="mt-4 h-12 w-3/4 max-w-xl rounded-2xl bg-white/60" />
-        <div className="mt-5 h-4 w-1/2 max-w-md rounded-full bg-white/60" />
-      </div>
       <div className={tile}>
         <div className={`h-5 w-32 ${line}`} />
         <div className="mt-6 space-y-6">
@@ -383,6 +347,98 @@ function Skeleton() {
               <div className={`h-4 w-2/3 ${line}`} />
             </div>
           </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------------- Header --------------------------------- */
+// A calm white header: date and greeting on the left, the two actions on the right, and three small
+// number tiles underneath that link to where each number comes from.
+
+const heroBtnInk = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-brand px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`;
+
+function Hero({
+  greeting,
+  today,
+  name,
+  needsYou,
+  inProgress,
+  outstanding,
+}: {
+  greeting: string;
+  today: string;
+  name: string | null;
+  needsYou: number | null;
+  inProgress: number | null;
+  outstanding: string | null;
+}) {
+  const figures = [
+    needsYou !== null && { value: String(needsYou), label: needsYou === 1 ? "Needs you" : "Need you", href: "#needs-you" },
+    inProgress !== null && { value: String(inProgress), label: "In progress", href: "/dashboard/mycontracts?stage=active" },
+    outstanding && { value: outstanding, label: "Outstanding", href: "/dashboard/deadlines" },
+  ].filter(Boolean) as { value: string; label: string; href: string }[];
+
+  return (
+    <header className="hv-fade rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          {today && <p className="text-[15px] text-hv-sub">{today}</p>}
+          <h1 className="mt-1 text-[clamp(1.75rem,3vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.045em] text-hv-ink">
+            {greeting}
+            {name ? `, ${name}` : ""}
+          </h1>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/dashboard/mycontracts" className={`${btnLine} flex-1 sm:flex-none`}>
+            My contracts
+          </Link>
+          <Link href="/dashboard/mycontracts/create-contract" className={`${heroBtnInk} flex-1 sm:flex-none`}>
+            <Plus className="size-4" />
+            New contract
+          </Link>
+        </div>
+      </div>
+
+      {figures.length > 0 && (
+        <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+          {figures.map((f) => (
+            <li key={f.label}>
+              <Link
+                href={f.href}
+                className={`group flex items-center justify-between gap-4 rounded-2xl bg-hv-chip px-5 py-4 transition-colors hover:bg-hv-brand-soft ${focusRing}`}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-2xl font-medium tracking-[-0.04em] text-hv-ink tabular-nums">{f.value}</span>
+                  <span className="mt-0.5 block text-sm text-hv-sub">{f.label}</span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-hv-muted transition group-hover:translate-x-0.5 group-hover:text-hv-brand" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </header>
+  );
+}
+
+function HeroSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading" className="animate-pulse rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-3">
+          <div className="h-4 w-40 rounded-full bg-hv-chip" />
+          <div className="h-9 w-72 max-w-full rounded-xl bg-hv-chip" />
+        </div>
+        <div className="flex gap-2">
+          <div className="h-12 w-36 rounded-full bg-hv-chip" />
+          <div className="h-12 w-40 rounded-full bg-hv-chip" />
+        </div>
+      </div>
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-[4.75rem] rounded-2xl bg-hv-chip" />
         ))}
       </div>
     </div>

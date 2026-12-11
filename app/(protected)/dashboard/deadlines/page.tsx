@@ -6,8 +6,9 @@
 // "Remind" opens the user's own email app with a ready-made message to the other party.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import { AlertTriangle, ArrowUpRight, CalendarCheck2, CreditCard, Flag, Mail, RefreshCw, Search, X } from "lucide-react";
 import { PageShell, btnLine, chip, focusRing, pageTitle, tile } from "@/components/contract/ui";
 import { formatDate, initials } from "@/components/dashboard/contractStatus";
@@ -98,12 +99,28 @@ function reminderHref(item: Item): string {
   return `mailto:${encodeURIComponent(item.email ?? "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
+// useSearchParams needs a Suspense boundary in the App Router.
 export default function DeadlinesPage() {
+  return (
+    <Suspense fallback={null}>
+      <Deadlines />
+    </Suspense>
+  );
+}
+
+// The filter and search live in the URL (?show=payments&q=tesla): they survive reloads, work with Back
+// and can be shared. "All" and an empty search keep a clean URL.
+const SHOW_TO_FILTER = { all: "all", payments: "payment", deadlines: "deadline" } as const;
+const FILTER_TO_SHOW = { all: "all", payment: "payments", deadline: "deadlines" } as const;
+
+function Deadlines() {
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [query, setQuery] = useState("");
+  const [show, setShow] = useUrlChoice("show", "all", ["all", "payments", "deadlines"] as const);
+  const filter: Filter = SHOW_TO_FILTER[show];
+  const setFilter = (f: Filter) => setShow(FILTER_TO_SHOW[f]);
+  const [query, setQuery] = useUrlSearch("q");
 
   const load = useCallback(async () => {
     try {
@@ -205,7 +222,7 @@ export default function DeadlinesPage() {
             {/* ---------- TIMELINE ---------- */}
             <div className="min-w-0 space-y-6">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div role="group" aria-label="Show" className="flex gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]">
+                <div role="group" aria-label="Show" className="flex w-full gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none] lg:w-auto">
                   {(
                     [
                       { key: "all", label: "All" },
@@ -220,7 +237,7 @@ export default function DeadlinesPage() {
                         type="button"
                         aria-pressed={selected}
                         onClick={() => setFilter(f.key)}
-                        className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
+                        className={`inline-flex h-10 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15px] font-medium transition-colors sm:gap-2 sm:px-4 lg:flex-none ${focusRing} ${
                           selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                         }`}
                       >

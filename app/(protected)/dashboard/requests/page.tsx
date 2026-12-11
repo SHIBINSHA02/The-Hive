@@ -4,8 +4,9 @@
 // .hive-site, landing fonts, white tiles on a light grey page).
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import { AlertTriangle, CheckCircle2, Inbox, Loader2, Plus, RefreshCw, Search, Send, X } from "lucide-react";
 import RequestCard, { RequestContract, isMyTurn } from "./_components/RequestCard";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
@@ -48,15 +49,27 @@ function groupRequests(list: RequestContract[], tab: Tab): Group[] {
   ].filter((g) => g.items.length > 0);
 }
 
+// useSearchParams (tab/search in the URL) needs a Suspense boundary in the App Router.
 export default function RequestsPage() {
+  return (
+    <Suspense fallback={null}>
+      <Requests />
+    </Suspense>
+  );
+}
+
+function Requests() {
   const router = useRouter();
 
   const [received, setReceived] = useState<RequestContract[]>([]);
   const [sent, setSent] = useState<RequestContract[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("inbox");
-  const [query, setQuery] = useState("");
+  // Tab and search live in the URL (?tab=sent&q=...). The URL says "received"/"sent", like the tab labels.
+  const [tabParam, setTabParam] = useUrlChoice("tab", "received", ["received", "sent"] as const);
+  const tab: Tab = tabParam === "sent" ? "outbox" : "inbox";
+  const setTab = (t: Tab) => setTabParam(t === "outbox" ? "sent" : "received");
+  const [query, setQuery] = useUrlSearch("q");
 
   const [withdrawTarget, setWithdrawTarget] = useState<RequestContract | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
@@ -171,7 +184,7 @@ export default function RequestsPage() {
 
         {/* ---------- TABS + SEARCH ---------- */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div role="tablist" aria-label="Requests" className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]">
+          <div role="tablist" aria-label="Requests" className="flex w-full gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none] sm:w-auto">
             {tabs.map((t) => {
               const selected = tab === t.key;
               const Icon = t.icon;
@@ -182,7 +195,7 @@ export default function RequestsPage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setTab(t.key)}
-                  className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
+                  className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15px] font-medium transition-colors sm:flex-none sm:gap-2 sm:px-4 ${focusRing} ${
                     selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                   }`}
                 >
@@ -354,7 +367,7 @@ export default function RequestsPage() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-6 left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
+          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-6 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
             toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
           }`}
         >

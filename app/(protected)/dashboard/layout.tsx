@@ -5,6 +5,7 @@
 "use client";
 
 import Sidebar from "@/components/Sidebar";
+import BottomNav from "@/components/BottomNav";
 import { PreferencesProvider } from "@/components/preferences/PreferencesProvider";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -24,14 +25,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
-        onOpen={() => setIsSidebarOpen(true)}
       />
 
       {/* Main Content Area */}
-      <main id="app-main" className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-20 md:p-8">
-        {/* pt-20 on mobile clears the fixed mobile top bar (h-16) */}
+      {/* On phones, main stops above the bottom nav (its margin), so pages that bleed to main's bottom edge
+          and their last content are never hidden behind it. pt-20 clears the fixed mobile top bar (h-16). */}
+      <main
+        id="app-main"
+        className="mb-[calc(4rem+env(safe-area-inset-bottom))] min-w-0 flex-1 overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-20 md:mb-0 md:p-8"
+      >
         <PreferencesProvider>{children}</PreferencesProvider>
       </main>
+
+      <BottomNav moreOpen={isSidebarOpen} onMore={() => setIsSidebarOpen((open) => !open)} />
     </div>
     
   );
