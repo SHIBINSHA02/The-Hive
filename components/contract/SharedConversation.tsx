@@ -213,7 +213,7 @@ export default function ContractConversationPage() {
       <PageShell fill>
         <div className="animate-pulse space-y-8 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" aria-busy="true">
           <div className="h-12 w-72 rounded-xl bg-hv-card" />
-          <div className={`h-[36rem] rounded-3xl bg-hv-card xl:h-auto xl:flex-1 ${fillMin}`} />
+          <div className={`h-[36rem] rounded-[1.75rem] bg-hv-card xl:h-auto xl:flex-1 ${fillMin}`} />
         </div>
       </PageShell>
     );
@@ -222,7 +222,7 @@ export default function ContractConversationPage() {
     return (
       <PageShell>
         {backLink}
-        <div className="rounded-3xl bg-hv-card p-6 text-[15px] text-hv-red">{error}</div>
+        <div className="rounded-[1.75rem] bg-hv-card p-6 text-[15px] text-hv-red">{error}</div>
       </PageShell>
     );
 
@@ -244,9 +244,9 @@ export default function ContractConversationPage() {
         </div>
       </header>
 
-      {error && <div className="rounded-3xl bg-hv-red-soft px-6 py-4 text-[15px] text-hv-red">{error}</div>}
+      {error && <div className="rounded-[1.75rem] bg-hv-red-soft px-6 py-4 text-[15px] text-hv-red">{error}</div>}
 
-      <div className={`grid h-[36rem] overflow-hidden rounded-3xl bg-hv-card md:grid-cols-[20rem_minmax(0,1fr)] xl:h-auto xl:min-h-0 xl:flex-1 ${fillMin}`}>
+      <div className={`grid h-[36rem] overflow-hidden rounded-[1.75rem] bg-hv-card md:grid-cols-[20rem_minmax(0,1fr)] xl:h-auto xl:min-h-0 xl:flex-1 ${fillMin}`}>
         {/* Threads */}
         <aside className="flex min-h-0 flex-col border-b border-hv-line md:border-b-0 md:border-r">
           <div className="px-5 pb-2 pt-5">

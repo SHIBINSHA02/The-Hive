@@ -72,6 +72,7 @@ export async function GET(
     clauses: (contract as any).clauses ?? [],
     keypoints: (contract as any).keypoints ?? [],
     contractContent: (contract as any).contractContent ?? "",
+    contractType: (contract as any).contractType ?? null,
     ownerSigned: (contract as any).ownerSigned ?? false,
     partyBSigned: (contract as any).partyBSigned ?? false,
     ownerAgreed: (contract as any).ownerAgreed ?? false,

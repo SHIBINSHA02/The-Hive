@@ -206,8 +206,8 @@ export default function RiskDetectView() {
             <div className="h-12 w-2/3 rounded-xl bg-hv-card" />
           </div>
           <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] ${fillMin}`}>
-            <div className="h-80 rounded-3xl bg-hv-card xl:h-auto" />
-            <div className="h-64 rounded-3xl bg-hv-card xl:h-auto" />
+            <div className="h-80 rounded-[1.75rem] bg-hv-card xl:h-auto" />
+            <div className="h-64 rounded-[1.75rem] bg-hv-card xl:h-auto" />
           </div>
         </div>
       </PageShell>
@@ -245,7 +245,7 @@ export default function RiskDetectView() {
 
       <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[minmax(0,1fr)] ${fillMin}`}>
         {/* Results: one panel, scrolls inside on xl */}
-        <section className="flex flex-col rounded-3xl bg-hv-card xl:min-h-0 xl:overflow-y-auto">
+        <section className="flex flex-col rounded-[1.75rem] bg-hv-card xl:min-h-0 xl:overflow-y-auto">
           <div className="flex items-center justify-between gap-3 px-6 pt-6">
             <h2 className="text-lg font-medium tracking-[-0.02em] text-hv-ink">Results</h2>
             {result && (

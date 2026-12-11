@@ -19,6 +19,8 @@ export interface Contract {
   clauses?: string[];
   keypoints?: string[];
   contractContent: string;
+  /** Template the contract was made from (e.g. "service-agreement"), if any. */
+  contractType?: string | null;
 
   ownerSigned: boolean;
   partyBSigned: boolean;

@@ -394,9 +394,15 @@ function Hero({
           <Link href="/dashboard/mycontracts" className={`${btnLine} flex-1 sm:flex-none`}>
             My contracts
           </Link>
-          <Link href="/dashboard/mycontracts/create-contract" className={`${heroBtnInk} flex-1 sm:flex-none`}>
-            <Plus className="size-4" />
-            New contract
+          <Link
+            href="/dashboard/mycontracts/create-contract"
+            aria-label="New contract"
+            className={`${heroBtnInk} flex-1 gap-2.5 pl-2 pr-5 sm:flex-none`}
+          >
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-hv-brand">
+              <Plus className="size-4" strokeWidth={2.5} />
+            </span>
+            New<span className="hidden sm:inline">&nbsp;contract</span>
           </Link>
         </div>
       </div>

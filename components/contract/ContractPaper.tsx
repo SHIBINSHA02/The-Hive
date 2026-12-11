@@ -3,10 +3,10 @@
 // components/contract/ContractPaper.tsx
 // Lays out a parsed contract as a readable document: section headings, hanging-number clauses,
 // lettered items, real tables and signature cards. Blank fields show as labelled chips that can
-// be clicked to go and fill them in. Used by the builder's live preview and its review page.
+// be clicked to go and fill them in. Set in the app font (no serif) so it reads like the rest of Hive.
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { ClausePart, ParsedContract, Signatory } from "./parseContract";
+import type { Block, ClausePart, ParsedContract, Signatory } from "./parseContract";
 
 /** Wrap a value in these to highlight it in the document (the field being edited). */
 export const MARK_START = "\u0001";
@@ -43,7 +43,7 @@ function Inline({ text }: { text: string }) {
 function Blank({ fieldKey }: { fieldKey: string }) {
   const { fieldLabel, activeKey, onBlank } = useContext(Ctx);
   const active = fieldKey === activeKey;
-  const cls = `missing-token mx-0.5 inline-flex items-center gap-1 rounded-md px-1.5 align-[0.05em] font-sans text-[0.78em] font-medium leading-5 ring-1 ring-inset transition-colors ${
+  const cls = `missing-token mx-0.5 inline-flex items-center gap-1 rounded-md px-1.5 align-[0.05em] text-[0.78em] font-medium leading-5 ring-1 ring-inset transition-colors ${
     active ? "active-highlight bg-hv-brand text-white ring-hv-brand" : "bg-hv-blue-soft text-hv-blue ring-hv-blue/25"
   }`;
   const label = fieldLabel(fieldKey);
@@ -58,7 +58,7 @@ function Blank({ fieldKey }: { fieldKey: string }) {
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
     <div className="my-2 overflow-x-auto">
-      <table className="w-full max-w-md overflow-hidden rounded-lg font-sans text-[0.9em] ring-1 ring-hv-line">
+      <table className="w-full max-w-md overflow-hidden rounded-lg text-[0.9em] ring-1 ring-hv-line">
         <thead className="bg-hv-chip text-left text-hv-sub">
           <tr>
             {head.map((h, i) => (
@@ -88,8 +88,8 @@ function Part({ part }: { part: ClausePart }) {
   if (part.kind === "table") return <Table head={part.head} rows={part.rows} />;
   if (part.kind === "sub") {
     return (
-      <p className="flex gap-2 pl-1">
-        <span className="shrink-0 text-hv-muted">{part.label}</span>
+      <p className="flex gap-2.5 pl-0.5">
+        <span className="w-5 shrink-0 text-hv-sub">{part.label}</span>
         <span>
           <Inline text={part.text} />
         </span>
@@ -98,19 +98,22 @@ function Part({ part }: { part: ClausePart }) {
   }
   // Short "Label:" lines read as a lead-in.
   const lead = part.text.length < 48 && part.text.endsWith(":") && !part.text.includes("[MISSING");
-  return <p className={lead ? "font-semibold text-hv-ink" : ""}>{<Inline text={part.text} />}</p>;
+  return <p className={lead ? "font-medium text-hv-ink" : ""}>{<Inline text={part.text} />}</p>;
 }
 
 function SignatureCard({ s }: { s: Signatory }) {
+  const sigLine = s.lines.find((l) => /^signature$/i.test(l.label));
+  // Signing replaces the "____" line with "DIGITALLY SIGNED by <id> (<role>) on <date>".
+  const signedOn = sigLine?.value.match(/^DIGITALLY SIGNED\b.*?\bon\s+(.+)$/i)?.[1];
   return (
-    <div className="rounded-xl p-5 font-sans ring-1 ring-hv-line">
+    <div className="rounded-xl p-5 ring-1 ring-hv-line">
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-hv-muted">{s.party}</p>
       <p className="mt-1 text-[1.05em] font-medium text-hv-ink">
         <Inline text={s.name} />
       </p>
       <dl className="mt-4 space-y-1.5 text-[0.88em]">
         {s.lines
-          .filter((l) => !/^_+$/.test(l.value))
+          .filter((l) => l !== sigLine)
           .map((l, i) => (
             <div key={i} className="flex gap-3">
               <dt className="w-24 shrink-0 text-hv-muted">{l.label.replace(/^Authorized\s+/i, "")}</dt>
@@ -120,12 +123,159 @@ function SignatureCard({ s }: { s: Signatory }) {
             </div>
           ))}
       </dl>
-      <div className="mt-8 border-b border-dashed border-hv-line-strong" />
-      <p className="mt-1.5 text-[11px] text-hv-muted">Signature</p>
+      {signedOn ? (
+        <div className="mt-6 flex items-center gap-2.5 rounded-lg bg-hv-green-soft px-3 py-2.5 text-hv-green">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" className="size-4 shrink-0" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+          <span className="text-[0.85em] font-medium">Signed digitally · {signedOn}</span>
+        </div>
+      ) : (
+        <>
+          <div className="mt-8 border-b border-dashed border-hv-line-strong" />
+          <p className="mt-1.5 text-[11px] text-hv-muted">Signature</p>
+        </>
+      )}
     </div>
   );
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * The document as a flat list of pieces. ContractPaper renders them one after another; the PDF viewer
+ * measures them and deals them out onto A4 pages. Spacing is padding (not margin) on each piece, so a
+ * piece's measured height is exactly the room it takes.
+ * ---------------------------------------------------------------------------------------------- */
+
+const KEEP_UPPER = new Set(["IP", "NDA", "GDPR", "USA", "UK", "EU", "VAT", "GST", "SOW", "SLA", "LLC", "LTD", "INC"]);
+/** "SCOPE OF SERVICES" -> "Scope of services"; text that isn't all caps is left alone. */
+export function sentenceCase(t: string) {
+  if (t !== t.toUpperCase() || !/[A-Z]/.test(t)) return t;
+  const words = t.toLowerCase().split(/(\s+)/);
+  return words
+    .map((w, i) => {
+      const bare = w.replace(/[^a-z]/g, "").toUpperCase();
+      if (KEEP_UPPER.has(bare)) return w.toUpperCase();
+      return i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w;
+    })
+    .join("");
+}
+
+export type PaperItem =
+  | { kind: "masthead"; anchor?: string }
+  | { kind: "heading"; text: string; n: number; anchor?: string }
+  | { kind: "block"; block: Block; sec?: number; anchor?: string; last?: boolean }
+  | { kind: "signatures"; signatories: Signatory[]; anchor?: string };
+
+export function flattenContract(doc: ParsedContract): PaperItem[] {
+  const items: PaperItem[] = [{ kind: "masthead" }];
+  let n = 0;
+  for (const s of doc.sections) {
+    const sec = s.heading ? ++n : undefined;
+    let anchor: string | undefined = s.id;
+    const take = () => {
+      const a = anchor;
+      anchor = undefined;
+      return a;
+    };
+    if (s.heading) items.push({ kind: "heading", text: s.heading, n: sec!, anchor: take() });
+    s.blocks.forEach((block, i) =>
+      items.push({ kind: "block", block, sec, anchor: take(), last: i === s.blocks.length - 1 && !s.signatories?.length })
+    );
+    if (s.signatories?.length) items.push({ kind: "signatures", signatories: s.signatories, anchor: take() });
+  }
+  return items;
+}
+
+type MastheadProps = { title: string | null; kicker?: string; logo?: string; meta?: ReactNode };
+
+/** Sets up blank labels / active field / blank clicks for the pieces rendered inside. */
+export function PaperProvider({ children, ...ctx }: PaperContext & { children: ReactNode }) {
+  return <Ctx.Provider value={ctx}>{children}</Ctx.Provider>;
+}
+
+export function PaperPiece({
+  item,
+  masthead,
+  wideSignatures = true,
+  anchors = true,
+}: {
+  item: PaperItem;
+  masthead: MastheadProps;
+  wideSignatures?: boolean;
+  /** Off for copies of the document (page viewer, thumbnails) so section ids stay unique. */
+  anchors?: boolean;
+}) {
+  const id = anchors ? item.anchor : undefined;
+  if (item.kind === "masthead") {
+    return (
+      <div className="pb-[1.6em]">
+        {(masthead.logo || masthead.meta) && (
+          <div className="mb-[2.2em] flex items-center justify-between gap-4">
+            {masthead.logo ? <img src={masthead.logo} alt="" className="max-h-11 max-w-40 object-contain" /> : <span />}
+            {masthead.meta && <span className="text-[0.82em] tabular-nums text-hv-muted">{masthead.meta}</span>}
+          </div>
+        )}
+        <header className="border-b border-hv-line pb-[1.6em]">
+          {masthead.kicker && <p className="text-[0.85em] font-medium text-hv-brand">{masthead.kicker}</p>}
+          <h1 className="mt-[0.35em] text-[1.9em] font-medium leading-[1.15] tracking-[-0.03em] text-hv-ink">
+            {masthead.title ? <Inline text={sentenceCase(masthead.title)} /> : "Agreement"}
+          </h1>
+        </header>
+      </div>
+    );
+  }
+  if (item.kind === "heading") {
+    return (
+      <h2 id={id} className="flex scroll-mt-28 items-baseline gap-2 pb-[0.6em] pt-[1.1em] @md:gap-3 @md:pb-[0.7em] text-[1.08em] font-semibold tracking-[-0.01em] text-hv-ink">
+        <span className="shrink-0 text-[0.8em] font-medium tabular-nums text-hv-brand @md:w-[2.43em]">{String(item.n).padStart(2, "0")}</span>
+        <span className="min-w-0">{sentenceCase(item.text)}</span>
+      </h2>
+    );
+  }
+  if (item.kind === "signatures") {
+    return (
+      <div id={id} className={`scroll-mt-28 grid gap-4 pb-[0.8em] pt-[1.2em] ${wideSignatures ? "sm:grid-cols-2" : ""}`}>
+        {item.signatories.map((sig, i) => (
+          <SignatureCard key={i} s={sig} />
+        ))}
+      </div>
+    );
+  }
+  const b = item.block;
+  const pad = item.last ? "pb-[1.4em]" : "pb-[0.75em]";
+  // From a 28rem-wide column up (container query, so PDF pages always get it): the number column is 2.1em of
+  // body text (= 2.43em of the smaller heading number) plus a 0.75rem gap, and clause text, paragraphs and
+  // tables line up with the heading text. Narrower (phones) the text uses the full width.
+  const indent = item.sec ? "@md:pl-[calc(2.1em_+_0.75rem)]" : "";
+  if (b.kind === "para") {
+    return (
+      <p id={id} className={`scroll-mt-28 whitespace-pre-line ${pad} ${indent} ${b.text.trim() === "and" ? "text-[0.9em] text-hv-muted" : ""}`}>
+        <Inline text={b.text} />
+      </p>
+    );
+  }
+  if (b.kind === "table") {
+    return (
+      <div id={id} className={`scroll-mt-28 ${pad} ${indent}`}>
+        <Table head={b.head} rows={b.rows} />
+      </div>
+    );
+  }
+  return (
+    <div id={id} className={`flex scroll-mt-28 gap-2 @md:gap-3 ${pad}`}>
+      <span className="w-[1.9em] shrink-0 tabular-nums text-hv-muted @md:w-[2.1em]">
+        <span className="text-[0.86em]">{item.sec ? `${item.sec}.${b.num}` : `${b.num}.`}</span>
+      </span>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        {b.parts.map((p, j) => (
+          <Part key={j} part={p} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The whole contract as one continuous document (live preview, review page, reader mode). */
 export function ContractPaper({
   doc,
   kicker,
@@ -142,59 +292,15 @@ export function ContractPaper({
   meta?: ReactNode;
   compact?: boolean;
 }) {
+  const items = flattenContract(doc);
+  const masthead = { title: doc.title, kicker, logo, meta };
   return (
-    <Ctx.Provider value={ctx}>
-      <article className={`font-serif text-hv-body ${compact ? "text-[13.5px] leading-[1.75]" : "text-[15px] leading-[1.8]"}`}>
-        {(logo || meta) && (
-          <div className="mb-10 flex items-center justify-between gap-4 font-sans">
-            {logo ? <img src={logo} alt="" className="max-h-12 max-w-40 object-contain" /> : <span />}
-            {meta && <span className="text-xs text-hv-muted">{meta}</span>}
-          </div>
-        )}
-
-        <header className={`text-center ${compact ? "mb-8" : "mb-12"}`}>
-          {kicker && <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.2em] text-hv-brand">{kicker}</p>}
-          <h1 className={`mt-3 font-semibold leading-tight tracking-[-0.01em] text-hv-ink ${compact ? "text-xl" : "text-[1.85rem]"}`}>
-            {doc.title ? <Inline text={doc.title} /> : "Agreement"}
-          </h1>
-          <div className="mx-auto mt-6 h-px w-16 bg-hv-ink" />
-        </header>
-
-        {doc.sections.map((s) => (
-          <section key={s.id} id={s.id} className={`scroll-mt-28 ${compact ? "mb-7" : "mb-10"}`}>
-            {s.heading && (
-              <h2 className="mb-3 font-sans text-[0.72em] font-semibold uppercase tracking-[0.16em] text-hv-ink">{s.heading}</h2>
-            )}
-            <div className="space-y-3">
-              {s.blocks.map((b, i) =>
-                b.kind === "para" ? (
-                  <p key={i} className={`whitespace-pre-line ${b.text.trim() === "and" ? "text-center italic text-hv-sub" : ""}`}>
-                    <Inline text={b.text} />
-                  </p>
-                ) : b.kind === "table" ? (
-                  <Table key={i} head={b.head} rows={b.rows} />
-                ) : (
-                  <div key={i} className="flex gap-3">
-                    <span className="w-5 shrink-0 text-right tabular-nums text-hv-muted">{b.num}.</span>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      {b.parts.map((p, j) => (
-                        <Part key={j} part={p} />
-                      ))}
-                    </div>
-                  </div>
-                )
-              )}
-            </div>
-            {s.signatories && s.signatories.length > 0 && (
-              <div className={`mt-6 grid gap-4 ${compact ? "" : "sm:grid-cols-2"}`}>
-                {s.signatories.map((sig, i) => (
-                  <SignatureCard key={i} s={sig} />
-                ))}
-              </div>
-            )}
-          </section>
+    <PaperProvider {...ctx}>
+      <article className={`@container [overflow-wrap:anywhere] text-hv-body ${compact ? "text-[13.5px] leading-[1.7]" : "text-[15px] leading-[1.75]"}`}>
+        {items.map((item, i) => (
+          <PaperPiece key={i} item={item} masthead={masthead} wideSignatures={!compact} />
         ))}
       </article>
-    </Ctx.Provider>
+    </PaperProvider>
   );
 }

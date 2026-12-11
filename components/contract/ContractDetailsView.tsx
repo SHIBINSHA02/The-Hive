@@ -227,9 +227,9 @@ function ContractDetailsViewInner({
           <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] ${fillMin}`}>
             <div className="space-y-6 xl:flex xl:flex-col">
               <div className="h-13 w-96 max-w-full rounded-full bg-hv-card" />
-              <div className="h-80 rounded-3xl bg-hv-card xl:h-auto xl:flex-1" />
+              <div className="h-80 rounded-[1.75rem] bg-hv-card xl:h-auto xl:flex-1" />
             </div>
-            <div className="h-96 rounded-3xl bg-hv-card xl:h-auto" />
+            <div className="h-96 rounded-[1.75rem] bg-hv-card xl:h-auto" />
           </div>
         </div>
       </PageShell>
@@ -373,12 +373,12 @@ function ContractDetailsViewInner({
   /* -------------------------------- Notices -------------------------------- */
   const notice =
     data.contractStatus === "terminated" ? (
-      <div className="flex items-center gap-3 rounded-3xl bg-hv-red-soft px-5 py-4 text-hv-red sm:px-6">
+      <div className="flex items-center gap-3 rounded-[1.75rem] bg-hv-red-soft px-5 py-4 text-hv-red sm:px-6">
         <ShieldAlert className="size-5 shrink-0" />
         <p className="text-[15px]">This contract has been terminated. No further changes can be made.</p>
       </div>
     ) : data.contractStatus === "active" && onRequestTerminate ? (
-      <div className="flex flex-col gap-4 rounded-3xl bg-hv-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-4 rounded-[1.75rem] bg-hv-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p className="text-[15px] text-hv-body">
           {hasUserRequestedTermination
             ? "You asked to end this contract. Waiting for the other party to agree."
@@ -475,7 +475,7 @@ function ContractDetailsViewInner({
     `${displayedProgress}% done`,
   ].filter(Boolean);
   const detailsDropdown = (
-    <section className="overflow-hidden rounded-3xl bg-hv-card xl:hidden">
+    <section className="overflow-hidden rounded-[1.75rem] bg-hv-card xl:hidden">
       <button
         type="button"
         aria-expanded={detailsOpen}
@@ -509,7 +509,7 @@ function ContractDetailsViewInner({
   /* --------------------------------- Tools --------------------------------- */
   // Same list everywhere: near the top below xl, in the sidebar on xl.
   const toolList = (className: string) => (
-    <nav className={`rounded-3xl bg-hv-card p-2 ${className}`} aria-label="Contract tools">
+    <nav className={`rounded-[1.75rem] bg-hv-card p-2 ${className}`} aria-label="Contract tools">
       {tools.map(({ key, icon: Icon, title, href }) => (
         <Link
           key={key}
@@ -837,7 +837,7 @@ function ContractDetailsViewInner({
             role="tabpanel"
             id={`panel-${activeTab}`}
             aria-labelledby={`tab-${activeTab}`}
-            className="rounded-3xl bg-hv-card xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+            className="rounded-[1.75rem] bg-hv-card xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
           >
             {activeTab === "overview" && overviewTab}
             {activeTab === "payments" && (isEditing ? paymentsEditor : paymentsView)}

@@ -14,7 +14,7 @@ export const btnInk = `${btnBase} bg-hv-brand text-white hover:bg-hv-brand-deep`
 export const btnLine = `${btnBase} bg-hv-card text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:shadow-[inset_0_0_0_1px_var(--hv-ink)]`;
 
 /** White tile on the grey page. */
-export const tile = "rounded-3xl bg-hv-card p-6";
+export const tile = "rounded-[1.75rem] bg-hv-card p-6";
 /** Small white pill above a page title (same as the count pill on My contracts). */
 export const chip = "inline-flex items-center rounded-full bg-hv-card px-3.5 py-[0.3125rem] text-sm font-medium text-hv-body";
 /** Page title. */

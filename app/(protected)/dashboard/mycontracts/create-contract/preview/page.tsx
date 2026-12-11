@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, CheckCircle2, Download, Loader2, Pencil, Save, X } from "lucide-react";
 import { ContractPaper } from "@/components/contract/ContractPaper";
+import { ContractOutline } from "@/components/contract/ContractOutline";
 import { parseContract } from "@/components/contract/parseContract";
 import { LogoUpload, focusRing } from "@/components/contract/ui";
 import { initials } from "@/components/dashboard/contractStatus";
@@ -38,7 +39,6 @@ export default function ReviewPage() {
   const [busy, setBusy] = useState<null | "save" | "pdf">(null);
   const [toast, setToast] = useState<Toast>(null);
   const [refId, setRefId] = useState("");
-  const [activeSection, setActiveSection] = useState<string | null>(null);
 
   useEffect(() => setRefId(Math.random().toString(36).slice(2, 8).toUpperCase()), []);
   useEffect(() => {
@@ -61,21 +61,6 @@ export default function ReviewPage() {
     const s = doc.sections.find((x) => x.id === id);
     return s ? (JSON.stringify(s).match(/\[MISSING:/g) || []).length : 0;
   };
-
-  // Highlight the section being read in the contents list.
-  useEffect(() => {
-    const root = document.getElementById("app-main");
-    const els = doc.sections.map((s) => document.getElementById(s.id)).filter((e): e is HTMLElement => !!e);
-    const io = new IntersectionObserver(
-      (entries) => {
-        const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (hit) setActiveSection(hit.target.id);
-      },
-      { root, rootMargin: "-15% 0px -70% 0px" }
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, [doc]);
 
   const goToBlank = (key: string) => {
     const href = fieldHref(type, steps, key);
@@ -161,7 +146,7 @@ export default function ReviewPage() {
   return (
     <>
       {/* ---------- TOOLBAR ---------- */}
-      <div className="sticky top-3 z-20 flex flex-wrap items-center gap-3 rounded-[1.75rem] bg-hv-card/90 p-3 pl-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md sm:flex-nowrap">
+      <div className="sticky top-[4.75rem] z-20 flex md:top-3 flex-wrap items-center gap-3 rounded-[1.75rem] bg-hv-card/90 p-3 pl-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md sm:flex-nowrap">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium text-hv-ink">{title}</p>
           <p className="truncate text-sm text-hv-sub">
@@ -203,29 +188,11 @@ export default function ReviewPage() {
 
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[13rem_minmax(0,1fr)_21rem]">
         {/* ---------- CONTENTS ---------- */}
-        <nav aria-label="Contents" className="sticky top-24 hidden max-h-[calc(100dvh-7.5rem)] overflow-y-auto py-2 2xl:block">
-          <p className="px-3 pb-2 text-xs font-medium uppercase tracking-[0.12em] text-hv-muted">Contents</p>
-          <ol className="space-y-0.5">
-            {doc.sections.map((s) => {
-              const n = blanksIn(s.id);
-              const active = s.id === activeSection;
-              return (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${focusRing} ${
-                      active ? "bg-hv-card font-medium text-hv-ink" : "text-hv-sub hover:text-hv-ink"
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                    {n > 0 && <span className="size-1.5 shrink-0 rounded-full bg-hv-blue" aria-label={`${n} blanks`} />}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
+        <ContractOutline
+          sections={doc.sections}
+          marked={(id) => blanksIn(id) > 0}
+          className="sticky top-24 hidden max-h-[calc(100dvh-7.5rem)] overflow-y-auto py-2 2xl:block"
+        />
 
         {/* ---------- DOCUMENT ---------- */}
         <div className="order-2 min-w-0 xl:order-none">
