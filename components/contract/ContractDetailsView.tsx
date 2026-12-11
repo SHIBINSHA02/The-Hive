@@ -16,6 +16,7 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Contract, Financial, FinanceMilestone } from "@/types/contract";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import type { ConversationType } from "@/types/conversation";
 import {
   ArrowUpRight,
@@ -415,7 +416,7 @@ function ContractDetailsViewInner({
           },
           {
             k: "Value",
-            v: activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} /> : "—",
+            v: activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} stacked /> : "—",
           },
           { k: "Created by", v: data.ownerEmail || "—" },
           { k: "Counterparty", v: data.partyB_Email || "Not invited yet" },
@@ -579,10 +580,11 @@ function ContractDetailsViewInner({
             onChange={(e) => onFinanceChange?.({ ...(activeFinance as Financial), currency: e.target.value })}
             className={`${inputCls} mt-1.5`}
           >
-            <option value="USD">USD ($)</option>
-            <option value="EUR">EUR (€)</option>
-            <option value="GBP">GBP (£)</option>
-            <option value="INR">INR (₹)</option>
+            {SUPPORTED_CURRENCIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -661,28 +663,84 @@ function ContractDetailsViewInner({
     </section>
   );
 
+  // Whole amounts without ".00"; cents only when there are some.
+  const cents = (n?: number | null) => (Number.isInteger(Number(n) || 0) ? 0 : 2);
+  const paidPercent =
+    activeFinance && activeFinance.totalAmount > 0
+      ? Math.min(100, Math.round(((activeFinance.paidAmount || 0) / activeFinance.totalAmount) * 100))
+      : 0;
+
+  const milestoneStatus = (milestone: FinanceMilestone, idx: number) =>
+    milestone.isPaid ? (
+      <span className="inline-flex items-center gap-1 rounded-full bg-hv-green-soft px-2.5 py-0.5 text-xs font-medium text-hv-green">
+        <CheckCircle2 className="size-3.5" /> Paid
+      </span>
+    ) : data.contractStatus === "active" ? (
+      userRoles?.isContractor ? (
+        <button
+          type="button"
+          onClick={() => onPayMilestone?.(idx)}
+          disabled={isPaying === idx}
+          className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:opacity-60 sm:h-9 sm:w-auto ${focusRing}`}
+        >
+          {isPaying === idx && <Loader2 className="size-3.5 animate-spin" />}
+          {isPaying === idx ? "Saving" : "Mark as paid"}
+        </button>
+      ) : (
+        <span className="text-sm text-hv-sub">Awaiting payment</span>
+      )
+    ) : (
+      <span className="text-sm text-hv-muted">After signing</span>
+    );
+
   const paymentsView = activeFinance ? (
     <div className="space-y-8 p-5 sm:p-6">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-        {[
-          { k: "Total", amount: activeFinance.totalAmount, tone: "text-hv-ink", wide: true },
-          { k: "Paid", amount: activeFinance.paidAmount, tone: "text-hv-green" },
-          { k: "Remaining", amount: activeFinance.dueAmount, tone: "text-hv-brand" },
-        ].map((s) => (
-          <div key={s.k} className={`rounded-2xl bg-hv-chip px-4 py-3.5 sm:px-5 sm:py-4 ${s.wide ? "col-span-2 sm:col-span-1" : ""}`}>
-            <p className={label}>{s.k}</p>
-            <p className={`mt-1 truncate font-medium tracking-[-0.03em] tabular-nums ${s.tone} ${s.wide ? "text-[1.75rem]" : "text-xl sm:text-[1.75rem]"}`}>
-              <Money amount={s.amount || 0} currency={activeFinance.currency} digits={2} />
-            </p>
+      {/* Summary: one card, so long or converted amounts have the full width */}
+      <section aria-label="Payment summary" className="rounded-2xl bg-hv-chip p-5 sm:p-6">
+        <p className={label}>Contract value</p>
+        <p className="mt-1 break-words text-[clamp(1.75rem,4vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.045em] tabular-nums text-hv-ink">
+          <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={cents(activeFinance.totalAmount)} stacked />
+        </p>
+
+        <div
+          className="mt-5 h-2 overflow-hidden rounded-full bg-white"
+          role="progressbar"
+          aria-valuenow={paidPercent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Paid so far"
+        >
+          <div
+            className={`h-full rounded-full transition-[width] duration-700 ${paidPercent === 100 ? "bg-hv-green" : "bg-hv-brand"}`}
+            style={{ width: `${paidPercent}%` }}
+          />
+        </div>
+
+        <dl className="mt-4 grid grid-cols-2 gap-4">
+          <div className="min-w-0">
+            <dt className="flex items-center gap-2 text-sm text-hv-sub">
+              <span className="size-2 rounded-full bg-hv-green" /> Paid · {paidPercent}%
+            </dt>
+            <dd className="mt-1 break-words text-lg font-medium tracking-[-0.02em] tabular-nums text-hv-ink">
+              <Money amount={activeFinance.paidAmount || 0} currency={activeFinance.currency} digits={cents(activeFinance.paidAmount)} stacked />
+            </dd>
           </div>
-        ))}
-      </div>
+          <div className="min-w-0 text-right">
+            <dt className="flex items-center justify-end gap-2 text-sm text-hv-sub">
+              <span className="size-2 rounded-full bg-hv-line-strong" /> Remaining
+            </dt>
+            <dd className="mt-1 break-words text-lg font-medium tracking-[-0.02em] tabular-nums text-hv-ink">
+              <Money amount={activeFinance.dueAmount || 0} currency={activeFinance.currency} digits={cents(activeFinance.dueAmount)} stacked />
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       <section>
         <div className="flex items-baseline justify-between gap-3">
           <h2 className={heading}>Payment schedule</h2>
           {totalMilestones > 0 && (
-            <span className="text-sm text-hv-sub">
+            <span className="text-sm tabular-nums text-hv-sub">
               {paidMilestonesCount} of {totalMilestones} paid
             </span>
           )}
@@ -691,51 +749,36 @@ function ContractDetailsViewInner({
         {totalMilestones === 0 ? (
           <div className="mt-4">{emptyState(CreditCard, "No milestones", "This contract has a total amount but no payment schedule.")}</div>
         ) : (
-          <ol className="relative mt-4">
+          <ol className="mt-3 divide-y divide-hv-line">
             {activeFinance.milestones!.map((milestone, idx) => (
-              <li key={idx} className="relative flex gap-3 pb-5 last:pb-0 sm:gap-4">
-                {/* timeline line */}
-                {idx < totalMilestones - 1 && (
-                  <span aria-hidden="true" className={`absolute left-[1.0625rem] top-10 bottom-1 w-px ${milestone.isPaid ? "bg-hv-green/40" : "bg-hv-line"}`} />
-                )}
+              <li key={idx} className="flex gap-3 py-4 first:pt-2 last:pb-0 sm:gap-4">
                 <span
-                  className={`relative grid size-9 shrink-0 place-items-center rounded-full text-sm font-medium tabular-nums ${
+                  className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-medium tabular-nums ${
                     milestone.isPaid ? "bg-hv-green-soft text-hv-green" : "bg-hv-chip text-hv-sub"
                   }`}
                 >
                   {milestone.isPaid ? <CheckCircle2 className="size-4" /> : idx + 1}
                 </span>
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-hv-chip/60 px-4 py-3 sm:bg-transparent sm:px-0 sm:py-1.5">
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate text-[15px] font-medium ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
-                      {milestone.title || `Installment ${idx + 1}`}
-                    </p>
-                    <p className="text-sm text-hv-sub">Due {formatDate(milestone.dueDate) ?? "—"}</p>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className={`break-words text-[15px] font-medium leading-snug ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
+                        {milestone.title || `Installment ${idx + 1}`}
+                      </p>
+                      <p className="mt-0.5 text-sm text-hv-sub">
+                        {milestone.isPaid ? "Was due" : "Due"} {formatDate(milestone.dueDate) ?? "—"}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className={`text-[15px] font-medium tabular-nums ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
+                        <Money amount={milestone.amount} currency={activeFinance.currency} digits={cents(milestone.amount)} stacked />
+                      </p>
+                      <div className="mt-1.5 hidden sm:block">{milestoneStatus(milestone, idx)}</div>
+                    </div>
                   </div>
-                  <span className={`text-[15px] font-medium tabular-nums ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
-                    <Money amount={milestone.amount} currency={activeFinance.currency} digits={2} />
-                  </span>
-                  <span className="w-full sm:w-40 sm:text-right">
-                    {milestone.isPaid ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-hv-green-soft px-2.5 py-0.5 text-xs font-medium text-hv-green">Paid</span>
-                    ) : data.contractStatus === "active" ? (
-                      userRoles?.isContractor ? (
-                        <button
-                          type="button"
-                          onClick={() => onPayMilestone?.(idx)}
-                          disabled={isPaying === idx}
-                          className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:opacity-60 sm:h-9 sm:w-auto ${focusRing}`}
-                        >
-                          {isPaying === idx && <Loader2 className="size-3.5 animate-spin" />}
-                          {isPaying === idx ? "Saving" : "Mark as paid"}
-                        </button>
-                      ) : (
-                        <span className="text-sm text-hv-sub">Awaiting payment</span>
-                      )
-                    ) : (
-                      <span className="text-sm text-hv-sub">After signing</span>
-                    )}
-                  </span>
+                  {/* Phones: status / action on its own row, full width */}
+                  <div className="mt-2.5 sm:hidden">{milestoneStatus(milestone, idx)}</div>
                 </div>
               </li>
             ))}
