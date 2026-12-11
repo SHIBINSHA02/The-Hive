@@ -1,5 +1,5 @@
 // app/(protected)/dashboard/page.tsx
-// Overview, top to bottom: what needs you; coming up + money; contracts by stage;
+// Overview, top to bottom: greeting banner; what needs you; coming up + money; contracts by stage;
 // recently updated + shortcuts. One request to /api/overview.
 // Same soft-tile look as My contracts / Requests (.hive-site colours, landing fonts).
 "use client";
@@ -31,7 +31,6 @@ const stageColour = (key: string) => STAGES.find((s) => s.key === key)?.dot ?? "
 
 const ATTENTION_LIMIT = 4;
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand";
-const btnBrand = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-brand px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`;
 const btnLine = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-card px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--hv-ink)] ${focusRing}`;
 
 const shortDate = (iso: string) => formatDate(iso)?.replace(/,\s*\d{4}$/, "") ?? "";
@@ -47,8 +46,10 @@ export default function OverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
-  // Set after mount so the server render and the browser agree.
+  // Set after mount so the server render and the browser agree. The banner only shows once the overview
+  // has loaded, so the greeting, name and summary all appear together.
   const [greeting, setGreeting] = useState("Hello");
+  const [today, setToday] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -65,13 +66,25 @@ export default function OverviewPage() {
   }, []);
 
   useEffect(() => {
-    setGreeting(greetingFor(new Date().getHours()));
+    const now = new Date();
+    setGreeting(greetingFor(now.getHours()));
+    setToday(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }));
     load();
   }, [load]);
 
   const attention = data?.attention ?? [];
   const shown = showAll ? attention : attention.slice(0, ATTENTION_LIMIT);
   const [mainMoney, ...otherMoney] = data?.money ?? [];
+  const inProgress = data?.stages.find((s) => s.key === "active")?.count ?? 0;
+
+  // One short line under the greeting, built from what's actually there.
+  const summary = data
+    ? [
+        attention.length > 0 ? `${attention.length} ${attention.length === 1 ? "thing needs" : "things need"} you` : "Nothing needs you right now",
+        inProgress > 0 ? `${inProgress} ${inProgress === 1 ? "contract" : "contracts"} in progress` : null,
+        mainMoney ? `${mainMoney.outstanding} outstanding` : null,
+      ].filter(Boolean)
+    : [];
 
   return (
     <div
@@ -79,18 +92,6 @@ export default function OverviewPage() {
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
       <div className="mx-auto w-full max-w-[100rem] space-y-10">
-        {/* ---------- HEADER ---------- */}
-        <header className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-[clamp(2rem,4vw,3rem)] font-normal leading-tight tracking-[-0.05em] text-hv-ink">
-            {greeting}
-            {data?.fullName ? `, ${data.fullName}` : ""}.
-          </h1>
-          <Link href="/dashboard/mycontracts/create-contract" className={`${btnBrand} self-start sm:self-auto`}>
-            <Plus className="size-4" />
-            New contract
-          </Link>
-        </header>
-
         {loading ? (
           <Skeleton />
         ) : error || !data ? (
@@ -106,6 +107,42 @@ export default function OverviewPage() {
           </section>
         ) : (
           <div className="space-y-3">
+            {/* ---------- BANNER ---------- */}
+            <header className="rounded-[1.75rem] bg-hv-brand px-6 py-8 text-white sm:px-10 sm:py-10">
+              <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+                <div className="min-w-0">
+                  {today && <p className="text-[15px] text-white/70">{today}</p>}
+                  <h1 className="mt-2 text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em]">
+                    {greeting}
+                    {data.fullName ? `, ${data.fullName}` : ""}.
+                  </h1>
+                  <p className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[15px] text-white/80">
+                    {summary.map((part, i) => (
+                      <span key={i} className="flex items-center gap-3">
+                        {i > 0 && <span className="size-1 rounded-full bg-white/40" aria-hidden />}
+                        {part}
+                      </span>
+                    ))}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Link
+                    href="/dashboard/mycontracts"
+                    className={`inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.4)] transition-colors hover:bg-white/10 ${focusRing}`}
+                  >
+                    My contracts
+                  </Link>
+                  <Link
+                    href="/dashboard/mycontracts/create-contract"
+                    className={`inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-hv-brand transition-colors hover:bg-hv-brand-soft ${focusRing}`}
+                  >
+                    <Plus className="size-4" />
+                    New contract
+                  </Link>
+                </div>
+              </div>
+            </header>
+
             {/* ---------- NEEDS YOU (full width) ---------- */}
             <section aria-labelledby="needs-you" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
               <h2 id="needs-you" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
@@ -320,6 +357,11 @@ function Skeleton() {
   const line = "rounded-full bg-hv-chip";
   return (
     <div className="space-y-3" aria-busy="true" aria-label="Loading overview">
+      <div className="animate-pulse rounded-[1.75rem] bg-hv-brand/15 px-6 py-8 sm:px-10 sm:py-10">
+        <div className="h-4 w-40 rounded-full bg-white/60" />
+        <div className="mt-4 h-12 w-3/4 max-w-xl rounded-2xl bg-white/60" />
+        <div className="mt-5 h-4 w-1/2 max-w-md rounded-full bg-white/60" />
+      </div>
       <div className={tile}>
         <div className={`h-5 w-32 ${line}`} />
         <div className="mt-6 space-y-6">

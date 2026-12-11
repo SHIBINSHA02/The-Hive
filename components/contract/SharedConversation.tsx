@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft, Plus, Send, MessageSquare } from "lucide-react";
+import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle } from "./ui";
 import type { ConversationType, ConversationThread } from "@/types/conversation";
 
 export default function ContractConversationPage() {
@@ -181,199 +183,210 @@ export default function ContractConversationPage() {
     }).format(date);
   };
 
-  const canUndo = (msg: any) => {
-    if (!msg.createdAt || !viewerInfo || msg.senderId !== viewerInfo.senderProfileId) return false;
-    const createdAt = new Date(msg.createdAt);
-    const diff = Date.now() - createdAt.getTime();
+  type Message = NonNullable<ConversationThread["messages"]>[number];
+  const isMine = (msg: Message) => !!viewerInfo && msg.senderId === viewerInfo.senderProfileId;
+
+  const canUndo = (msg: Message) => {
+    if (!msg.createdAt || !isMine(msg)) return false;
+    const diff = Date.now() - new Date(msg.createdAt).getTime();
     return diff < 120 * 1000; // 2 minutes
   };
 
+  const roleName = (role?: string) =>
+    role === "owner" ? "Owner" : role === "partyB" ? "Party B" : role ? role.charAt(0).toUpperCase() + role.slice(1) : "";
+
+  const backLink = (
+    <Link
+      href={backPath}
+      className={`inline-flex items-center gap-2 rounded-full text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink ${focusRing}`}
+    >
+      <ArrowLeft className="size-4" />
+      Back to contract
+    </Link>
+  );
+
+  const inputCls =
+    "w-full rounded-full bg-hv-chip px-4 py-2.5 text-[15px] text-hv-ink outline-none placeholder:text-hv-muted focus:bg-white focus:outline-2 focus:outline-hv-brand";
+
   if (loading)
     return (
-      <div className="p-6">
-        <p className="text-lg font-semibold">Loading conversation…</p>
-      </div>
+      <PageShell fill>
+        <div className="animate-pulse space-y-8 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" aria-busy="true">
+          <div className="h-12 w-72 rounded-xl bg-hv-card" />
+          <div className={`h-[36rem] rounded-3xl bg-hv-card xl:h-auto xl:flex-1 ${fillMin}`} />
+        </div>
+      </PageShell>
     );
 
   if (error && !conversation)
     return (
-      <div className="p-6 text-blue-600">
-        <p className="font-semibold">Error</p>
-        <p>{error}</p>
-        <Link
-          href={backPath}
-          className="mt-2 inline-block text-blue-600 hover:underline"
-        >
-          Back to contract
-        </Link>
-      </div>
+      <PageShell>
+        {backLink}
+        <div className="rounded-3xl bg-hv-card p-6 text-[15px] text-hv-red">{error}</div>
+      </PageShell>
     );
 
+  const threads = conversation?.threads ?? [];
+
   return (
-    <div className="w-full lg:px-6 px-0 lg:py-6 py-0 flex flex-col h-[calc(100dvh-8rem)] min-h-[400px]">
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <div className="flex items-center gap-3">
-          <Link
-            href={backPath}
-            className="text-gray-600 hover:text-gray-900"
-            aria-label="Back to contract"
-          >
-            ← Back
-          </Link>
-          <h1 className="text-xl font-bold">
-            {contractTitle ? `Conversation: ${contractTitle}` : "Conversation"}
-          </h1>
-        </div>
-      </div>
-
-      {error && (
-        <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
-      <div className="flex flex-1 gap-4 min-h-0 rounded-xl border border-gray-200 bg-white shadow">
-        {/* Thread list */}
-        <aside className="w-72 shrink-0 flex flex-col border-r border-gray-200">
-          <div className="flex items-center justify-between border-b border-gray-200 p-3">
-            <span className="font-semibold text-gray-800">Threads</span>
-            <button
-              type="button"
-              onClick={() => setShowNewThread(true)}
-              className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700"
-            >
-              New thread
-            </button>
+    <PageShell fill>
+      <header className="space-y-6">
+        {backLink}
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            {contractTitle && <p className={chip}>{contractTitle}</p>}
+            <h1 className={`mt-4 ${pageTitle}`}>Conversation</h1>
           </div>
+          <button type="button" onClick={() => setShowNewThread(true)} className={btnInk}>
+            <Plus className="size-4" />
+            New thread
+          </button>
+        </div>
+      </header>
+
+      {error && <div className="rounded-3xl bg-hv-red-soft px-6 py-4 text-[15px] text-hv-red">{error}</div>}
+
+      <div className={`grid h-[36rem] overflow-hidden rounded-3xl bg-hv-card md:grid-cols-[20rem_minmax(0,1fr)] xl:h-auto xl:min-h-0 xl:flex-1 ${fillMin}`}>
+        {/* Threads */}
+        <aside className="flex min-h-0 flex-col border-b border-hv-line md:border-b-0 md:border-r">
+          <div className="px-5 pb-2 pt-5">
+            <h2 className="text-lg font-medium tracking-[-0.02em] text-hv-ink">Threads</h2>
+          </div>
+
           {showNewThread && (
-            <form onSubmit={handleCreateThread} className="border-b border-gray-200 p-3">
+            <form onSubmit={handleCreateThread} className="space-y-2 px-3 pb-3">
               <input
                 type="text"
+                autoFocus
                 value={newSubject}
                 onChange={(e) => setNewSubject(e.target.value)}
-                placeholder="Subject (e.g. Milestone 1 delivery)"
-                className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                placeholder="Subject, e.g. Milestone 1 delivery"
+                className={inputCls}
                 required
               />
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
-                >
+              <div className="flex gap-2">
+                <button type="submit" disabled={submitting} className={`${btnInk} h-10! flex-1 px-4!`}>
                   Create
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setShowNewThread(false); setNewSubject(""); }}
-                  className="rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50"
+                  onClick={() => {
+                    setShowNewThread(false);
+                    setNewSubject("");
+                  }}
+                  className={`${btnLine} h-10! flex-1 px-4!`}
                 >
                   Cancel
                 </button>
               </div>
             </form>
           )}
-          <ul className="flex-1 overflow-y-auto p-2">
-            {conversation?.threads?.length ? (
-              conversation.threads.map((thread, threadIndex) => (
-                <li key={thread._id ?? `thread-${threadIndex}`}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedThreadId(thread._id)}
-                    className={`w-full rounded-lg px-3 py-2 text-left text-sm transition ${
-                      selectedThreadId === thread._id
-                        ? "bg-blue-100 font-medium text-blue-900"
-                        : "text-gray-700 hover:bg-gray-100"
-                    }`}
-                  >
-                    <span className="block truncate">{thread.subject}</span>
-                    <span className="text-xs text-gray-500">
-                      {thread.messages?.length ?? 0} message{(thread.messages?.length ?? 0) !== 1 ? "s" : ""}
-                    </span>
-                  </button>
-                </li>
-              ))
+
+          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3">
+            {threads.length ? (
+              threads.map((thread, threadIndex) => {
+                const selected = selectedThreadId === thread._id;
+                const count = thread.messages?.length ?? 0;
+                return (
+                  <li key={thread._id ?? `thread-${threadIndex}`}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedThreadId(thread._id)}
+                      aria-current={selected}
+                      className={`w-full rounded-2xl px-4 py-3 text-left transition-colors ${focusRing} ${
+                        selected ? "bg-hv-ink text-white" : "text-hv-ink hover:bg-hv-chip"
+                      }`}
+                    >
+                      <span className="block truncate text-[15px] font-medium">{thread.subject}</span>
+                      <span className={`text-sm ${selected ? "text-white/60" : "text-hv-sub"}`}>
+                        {count} message{count !== 1 ? "s" : ""}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })
             ) : (
-              <li className="px-3 py-2 text-sm text-gray-500">No threads yet. Create one above.</li>
+              <li className="px-4 py-3 text-sm text-hv-sub">No threads yet.</li>
             )}
           </ul>
         </aside>
 
         {/* Messages */}
-        <section className="flex flex-1 flex-col min-w-0">
+        <section className="flex min-h-0 min-w-0 flex-col">
           {selectedThread ? (
             <>
-              <div className="border-b border-gray-200 px-4 py-2">
-                <h2 className="font-semibold text-gray-900">{selectedThread.subject}</h2>
+              <div className="border-b border-hv-line px-6 py-5">
+                <h2 className="truncate text-lg font-medium tracking-[-0.02em] text-hv-ink">{selectedThread.subject}</h2>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
                 {selectedThread.messages?.length ? (
-                  selectedThread.messages.map((msg, idx) => (
-                    <div
-                      key={msg._id ?? `msg-${idx}`}
-                      className={`flex ${msg.senderRole === "system" ? "justify-center" : (msg.senderRole === "client" || msg.senderRole === "owner") ? "justify-start" : "justify-end"}`}
-                    >
+                  selectedThread.messages.map((msg, idx) => {
+                    const system = msg.senderRole === "system";
+                    const mine = isMine(msg);
+                    return (
                       <div
-                        className={`max-w-[80%] rounded-lg px-3 py-2 text-sm relative group ${
-                          msg.senderRole === "system"
-                            ? "bg-gray-100 text-gray-600"
-                            : (msg.senderRole === "client" || msg.senderRole === "owner")
-                            ? "bg-gray-100 text-gray-900"
-                            : "bg-blue-600 text-white"
-                        }`}
+                        key={msg._id ?? `msg-${idx}`}
+                        className={`flex ${system ? "justify-center" : mine ? "justify-end" : "justify-start"}`}
                       >
-                        <div className="flex items-center justify-between gap-4">
-                            <span className="text-[10px] font-bold opacity-70 uppercase tracking-tighter">
-                                {msg.senderRole}
-                            </span>
-                            <span className="text-[10px] opacity-70">
-                                {formatTime(msg.createdAt)}
-                            </span>
-                        </div>
-                        <p className="mt-0.5 whitespace-pre-wrap leading-tight">{msg.message}</p>
-                        
-                        {canUndo(msg) && (
-                            <button
-                                onClick={() => handleUndoMessage(msg._id!)}
-                                className="absolute -top-2 -right-2 bg-blue-500 text-white text-[9px] px-1.5 py-0.5 rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap"
+                        {system ? (
+                          <p className="rounded-full bg-hv-chip px-4 py-1.5 text-sm text-hv-sub">{msg.message}</p>
+                        ) : (
+                          <div className={`group max-w-[75%] ${mine ? "text-right" : ""}`}>
+                            <p className="mb-1 text-xs text-hv-muted">
+                              {mine ? "You" : roleName(msg.senderRole)} · {formatTime(msg.createdAt)}
+                              {canUndo(msg) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUndoMessage(msg._id!)}
+                                  className="ml-2 font-medium text-hv-brand hover:underline"
+                                >
+                                  Undo
+                                </button>
+                              )}
+                            </p>
+                            <p
+                              className={`inline-block whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-left text-[15px] leading-relaxed ${
+                                mine ? "bg-hv-brand text-white" : "bg-hv-chip text-hv-ink"
+                              }`}
                             >
-                                Undo
-                            </button>
+                              {msg.message}
+                            </p>
+                          </div>
                         )}
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
-                  <p className="text-sm text-gray-500">No messages in this thread yet.</p>
+                  <p className="text-sm text-hv-sub">No messages yet. Write the first one below.</p>
                 )}
               </div>
-              <form
-                onSubmit={handleSendMessage}
-                className="flex gap-2 border-t border-gray-200 p-3"
-              >
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2 border-t border-hv-line p-4">
                 <input
                   type="text"
                   value={replyMessage}
                   onChange={(e) => setReplyMessage(e.target.value)}
-                  placeholder="Type your message…"
-                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  placeholder="Write a message…"
+                  className={inputCls}
                 />
                 <button
                   type="submit"
+                  aria-label="Send"
                   disabled={submitting || !replyMessage.trim()}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className={`grid size-11 shrink-0 place-items-center rounded-full bg-hv-brand text-white transition-colors hover:bg-hv-brand-deep disabled:opacity-40 ${focusRing}`}
                 >
-                  Send
+                  <Send className="size-4" />
                 </button>
               </form>
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-gray-500">
-              Select a thread or create a new one.
+            <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+              <MessageSquare className="size-7 text-hv-muted" />
+              <p className="mt-3 text-[15px] font-medium text-hv-ink">No thread selected</p>
+              <p className="mt-1 text-sm text-hv-sub">Pick a thread, or start a new one.</p>
             </div>
           )}
         </section>
       </div>
-    </div>
+    </PageShell>
   );
 }

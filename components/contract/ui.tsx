@@ -1,0 +1,68 @@
+// components/contract/ui.tsx
+// Shared look for the contract pages (view, negotiation editor, risk check), matching the other
+// dashboard pages (My contracts, Requests): same page shell, width, header, tiles and pill buttons.
+import { hiveFontVars } from "@/app/(landing)/_site/fonts";
+
+export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand";
+
+const btnBase = `inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[0.9375rem] font-medium tracking-[-0.01em] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+/** Primary pill button (brand blue). */
+export const btnInk = `${btnBase} bg-hv-brand text-white hover:bg-hv-brand-deep`;
+/** Secondary pill button (white with a hairline). */
+export const btnLine = `${btnBase} bg-hv-card text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:shadow-[inset_0_0_0_1px_var(--hv-ink)]`;
+
+/** White tile on the grey page. */
+export const tile = "rounded-3xl bg-hv-card p-6";
+/** Small white pill above a page title (same as the count pill on My contracts). */
+export const chip = "inline-flex items-center rounded-full bg-hv-card px-3.5 py-[0.3125rem] text-sm font-medium text-hv-body";
+/** Page title. */
+export const pageTitle = "text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink";
+
+/** Hover overlay on the company logo that lets the owner pick a new image. */
+export function LogoUpload({ onFile }: { onFile: (dataUrl: string) => void }) {
+  return (
+    <label
+      title="Change logo"
+      className="absolute inset-0 grid cursor-pointer place-items-center bg-hv-ink/50 text-white opacity-0 transition-opacity hover:opacity-100 focus-within:opacity-100"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4" aria-hidden="true">
+        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+        <circle cx="12" cy="13" r="3" />
+      </svg>
+      <span className="sr-only">Change logo</span>
+      <input
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onloadend = () => onFile(reader.result as string);
+          reader.readAsDataURL(file);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Full-bleed grey page with the same padding and max width as the other dashboard pages. */
+/**
+ * With `fill`, on xl screens the page is exactly the height of the window: the last child gets the
+ * leftover height (give it `xl:min-h-0 xl:flex-1`) and scrolls inside instead of the whole page.
+ */
+export function PageShell({ children, fill = false }: { children: React.ReactNode; fill?: boolean }) {
+  return (
+    <div
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10 ${
+        fill ? "xl:flex xl:h-[calc(100%+4rem)] xl:flex-col" : ""
+      }`}
+      style={{ backgroundColor: "var(--hv-chip)" }}
+    >
+      <div className={`mx-auto w-full max-w-400 space-y-8 ${fill ? "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" : ""}`}>{children}</div>
+    </div>
+  );
+}
+
+/** Height every main panel gets on xl when the window is short, so panels never get squashed. */
+export const fillMin = "xl:min-h-[26rem]";

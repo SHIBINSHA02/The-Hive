@@ -1,3 +1,7 @@
+// components/contract/ContractDetailsView.tsx
+// Shared contract view (draft, negotiation, in progress, other), laid out like the other dashboard pages:
+// page header (stage chip, title, company, actions), then a wide main column with tabs
+// (Overview · Payments · Document · Clauses) and a details sidebar. Hive AI opens in a drawer.
 "use client";
 
 import { useEffect, useState, useRef } from "react";
@@ -6,11 +10,26 @@ import Image from "next/image";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import ReactDiffViewer from 'react-diff-viewer-continued';
-import { Contract, Financial } from "@/types/contract";
+import { Contract, Financial, FinanceMilestone } from "@/types/contract";
 import type { ConversationType } from "@/types/conversation";
-import { Bot, Send, X, MessageSquare, Sparkles, Loader2, ShieldAlert, ArrowLeft, Landmark, CreditCard, Calendar } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Bot,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  ListChecks,
+  Loader2,
+  MessageSquare,
+  Plus,
+  Send,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { Money } from "@/components/preferences/PreferencesProvider";
+import { getStage, formatDate, initials } from "@/components/dashboard/contractStatus";
+import { PageShell, btnLine, chip, fillMin, focusRing, pageTitle, tile } from "./ui";
 
 interface ContractDetailsViewProps {
   contractId: string;
@@ -21,20 +40,32 @@ interface ContractDetailsViewProps {
   error?: string;
   headerActions?: React.ReactNode;
   logoOverlay?: React.ReactNode;
-  bannerOverlay?: React.ReactNode;
   isEditing?: boolean;
   editContent?: string;
   setEditContent?: (content: string) => void;
-  showDiff?: boolean;
-  setShowDiff?: (show: boolean) => void;
   onPayMilestone?: (index: number) => Promise<void>;
   isPaying?: number | null;
-  onFinanceChange?: (finance: any) => void;
+  onFinanceChange?: (finance: Financial) => void;
   tempFinance?: Financial | null;
   onRequestTerminate?: () => Promise<void>;
+  /** Where "Back" goes; defaults to the contracts list. */
+  backHref?: string;
+  backLabel?: string;
+  /** Rendered at the top of the main column, above the tabs (e.g. the negotiation panel). */
+  topContent?: React.ReactNode;
 }
 
-export default function ContractDetailsView({ 
+type TabKey = "overview" | "payments" | "document" | "clauses";
+
+const label = "text-sm text-hv-sub";
+const heading = "text-lg font-medium tracking-[-0.02em] text-hv-ink";
+const inputCls =
+  "w-full rounded-xl bg-hv-chip px-3 py-2.5 text-sm font-medium text-hv-ink outline-none transition focus:bg-white focus:outline-2 focus:outline-hv-brand";
+
+const ROLE_LABELS: Record<string, string> = { owner: "Owner", partyB: "Party B", client: "Client", contractor: "Contractor" };
+const currencySymbol = (c?: string) => (c === "INR" ? "₹" : c === "GBP" ? "£" : c === "EUR" ? "€" : "$");
+
+export default function ContractDetailsView({
   contractId,
   data,
   finance,
@@ -43,40 +74,59 @@ export default function ContractDetailsView({
   error,
   headerActions,
   logoOverlay,
-  bannerOverlay,
   isEditing = false,
   editContent = "",
   setEditContent,
-  showDiff = false,
-  setShowDiff,
   onPayMilestone,
   isPaying = null,
   onFinanceChange,
   tempFinance,
-  onRequestTerminate
+  onRequestTerminate,
+  backHref = "/dashboard/mycontracts",
+  backLabel = "Back to contracts",
+  topContent,
 }: ContractDetailsViewProps) {
   const pathname = usePathname();
+  // Sub-pages (document, conversation, risk check) hang off the contract's page, not the editor at .../negotiate.
+  const basePath = pathname.replace(/\/negotiate$/, "");
   const [conversationPreview, setConversationPreview] = useState<ConversationType | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>(isEditing ? "document" : "overview");
+  const [logoFailed, setLogoFailed] = useState(false);
 
   // --- AI CHAT STATES ---
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "bot"; text: string }[]>([
-    { role: "bot", text: "Hi! I'm your Hive Assistant. I've analyzed this specific contract. Ask me anything about its clauses, financial terms, or deadlines. I will answer only based on this document." }
+    {
+      role: "bot",
+      text: "Hi! I'm your Hive Assistant. I've analyzed this specific contract. Ask me anything about its clauses, financial terms, or deadlines. I will answer only based on this document.",
+    },
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Open the editor straight on the document when it becomes this user's turn.
+  useEffect(() => {
+    if (isEditing) setActiveTab("document");
+  }, [isEditing]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatMessages, isTyping]);
 
   useEffect(() => {
+    if (!isChatOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setIsChatOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isChatOpen]);
+
+  useEffect(() => {
     if (!contractId || !data) return;
     fetch(`/api/contracts/${contractId}/conversation`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((conv) => conv && setConversationPreview(conv))
-      .catch(() => { });
+      .catch(() => {});
   }, [contractId, data]);
 
   const handleSendMessage = async () => {
@@ -84,33 +134,68 @@ export default function ContractDetailsView({
 
     const userMsg = chatInput;
     setChatInput("");
-    setChatMessages(prev => [...prev, { role: "user", text: userMsg }]);
+    setChatMessages((prev) => [...prev, { role: "user", text: userMsg }]);
     setIsTyping(true);
 
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        body: JSON.stringify({
-          prompt: userMsg,
-          contractId: data?.contractId
-        }),
+        body: JSON.stringify({ prompt: userMsg, contractId: data?.contractId }),
       });
       const result = await response.json();
-      setChatMessages(prev => [...prev, { role: "bot", text: result.text }]);
-    } catch (err) {
-      setChatMessages(prev => [...prev, { role: "bot", text: "Error connecting to AI. Please try again." }]);
+      setChatMessages((prev) => [...prev, { role: "bot", text: result.text }]);
+    } catch {
+      setChatMessages((prev) => [...prev, { role: "bot", text: "Error connecting to AI. Please try again." }]);
     } finally {
       setIsTyping(false);
     }
   };
 
-  if (loading) return (
-    <div className="flex items-center justify-center p-12">
-      <Loader2 className="h-8 w-8 text-blue-600 animate-spin" />
-    </div>
+  const backLink = (
+    <Link
+      href={backHref}
+      className={`inline-flex items-center gap-2 rounded-full text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink ${focusRing}`}
+    >
+      <ArrowLeft className="size-4" />
+      {backLabel}
+    </Link>
   );
-  if (error) return <div className="p-6 text-red-600 font-semibold">Error: {error}</div>;
-  if (!data) return <div className="p-6">No contract found</div>;
+
+  if (loading)
+    return (
+      <PageShell fill>
+        <div className="animate-pulse space-y-8 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" aria-busy="true" aria-label="Loading contract">
+          <div className="space-y-4">
+            <div className="h-7 w-32 rounded-full bg-hv-card" />
+            <div className="h-12 w-2/3 rounded-xl bg-hv-card" />
+            <div className="h-5 w-48 rounded-full bg-hv-card" />
+          </div>
+          <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] ${fillMin}`}>
+            <div className="space-y-6 xl:flex xl:flex-col">
+              <div className="h-13 w-96 max-w-full rounded-full bg-hv-card" />
+              <div className="h-80 rounded-3xl bg-hv-card xl:h-auto xl:flex-1" />
+            </div>
+            <div className="h-96 rounded-3xl bg-hv-card xl:h-auto" />
+          </div>
+        </div>
+      </PageShell>
+    );
+
+  if (error || !data)
+    return (
+      <PageShell>
+        {backLink}
+        <div className={`${tile} flex flex-col items-center py-16 text-center`}>
+          <div className={`grid size-14 place-items-center rounded-full ${error ? "bg-hv-red-soft" : "bg-hv-chip"}`}>
+            {error ? <ShieldAlert className="size-6 text-hv-red" /> : <FileText className="size-6 text-hv-sub" />}
+          </div>
+          <h2 className="mt-4 text-xl font-medium tracking-tight text-hv-ink">
+            {error ? "Couldn't load this contract." : "Contract not found."}
+          </h2>
+          {error && <p className="mt-1 text-sm text-hv-sub">{error}</p>}
+        </div>
+      </PageShell>
+    );
 
   const isOwner = userRoles?.isOwner;
   const isPartyB = userRoles?.isPartyB;
@@ -126,566 +211,551 @@ export default function ContractDetailsView({
   const activeFinance = tempFinance || finance;
   const isStarted = data?.contractStatus === "active" || data?.contractStatus === "completed";
   const totalMilestones = activeFinance?.milestones?.length || 0;
-  const paidMilestonesCount = activeFinance?.milestones?.filter(m => m.isPaid).length || 0;
-  const financialProgress = totalMilestones > 0 ? Math.round((paidMilestonesCount / totalMilestones) * 100) : (data?.progress || 0);
+  const paidMilestonesCount = activeFinance?.milestones?.filter((m) => m.isPaid).length || 0;
+  const financialProgress = totalMilestones > 0 ? Math.round((paidMilestonesCount / totalMilestones) * 100) : data?.progress || 0;
+  const displayedProgress = isStarted ? (activeFinance && totalMilestones > 0 ? financialProgress : data?.progress || 0) : 0;
 
-  const displayedProgress = isStarted ? ((activeFinance && totalMilestones > 0) ? financialProgress : (data?.progress || 0)) : 0;
+  const stage = getStage(data.contractStatus);
+  const role = data.viewerRole ? ROLE_LABELS[data.viewerRole] : null;
+  const clauses = data.clauses ?? [];
+  const keypoints = data.keypoints ?? [];
+  const start = formatDate(data.startDate);
+  const end = formatDate(data.deadline);
 
-  return (
-    <div className="w-full lg:px-6 px-0 lg:py-6 py-0 space-y-6 relative">
-      {data?.contractStatus === "terminated" && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center gap-3 text-red-800 shadow-sm animate-in fade-in slide-in-from-top-4">
-          <ShieldAlert className="w-5 h-5 text-red-600" />
-          <div>
-            <p className="text-sm font-bold">Negotiation Terminated</p>
-            <p className="text-xs opacity-90">This negotiation has been terminated by the counterparty or the owner. No further edits can be made.</p>
-          </div>
-        </div>
-      )}
+  const tabs: { key: TabKey; label: string; count?: number }[] = [
+    { key: "overview", label: "Overview" },
+    { key: "payments", label: "Payments", count: totalMilestones || undefined },
+    ...(isEditing ? [{ key: "document" as const, label: "Document" }] : []),
+    { key: "clauses", label: "Clauses", count: clauses.length || undefined },
+  ];
 
-      {data?.contractStatus === "active" && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center justify-between gap-3 shadow-sm animate-in fade-in slide-in-from-top-4">
-          <div className="flex items-center gap-3 text-amber-800">
-            <ShieldAlert className="w-5 h-5 text-amber-600" />
-            <div>
-              <p className="text-sm font-bold">Contract Termination</p>
-              {hasUserRequestedTermination ? (
-                 <p className="text-xs opacity-90">Termination requested. Waiting for counterparty to agree.</p>
-              ) : hasOtherPartyRequestedTermination ? (
-                 <p className="text-xs opacity-90">The contract is wished to terminate by other party.</p>
+  const updateMilestones = (milestones: FinanceMilestone[]) =>
+    onFinanceChange?.({ ...(activeFinance as Financial), milestones });
+
+  const emptyState = (Icon: typeof FileText, title: string, body: string) => (
+    <div className="flex flex-col items-center rounded-2xl bg-hv-chip px-6 py-14 text-center">
+      <Icon className="size-7 text-hv-muted" />
+      <p className="mt-3 text-[15px] font-medium text-hv-ink">{title}</p>
+      <p className="mt-1 max-w-sm text-sm text-hv-sub">{body}</p>
+    </div>
+  );
+
+  /* --------------------------------- Header -------------------------------- */
+  const header = (
+    <header className="space-y-6">
+      {backLink}
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <p className={chip}>{stage.key === "other" ? data.contractStatus?.replace(/_/g, " ") || "Contract" : stage.label}</p>
+          <h1 className={`mt-4 ${pageTitle}`}>{data.contractTitle}</h1>
+          <div className="mt-4 flex items-center gap-3">
+            <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-hv-card">
+              {data.companyLogoUrl && !logoFailed ? (
+                <Image
+                  src={data.companyLogoUrl}
+                  alt=""
+                  fill
+                  className="object-cover"
+                  onError={() => setLogoFailed(true)}
+                />
               ) : (
-                 <p className="text-xs opacity-90">You can mutually terminate this contract at any time.</p>
-              )}
-            </div>
-          </div>
-          <div>
-            {hasUserRequestedTermination ? (
-               <button disabled className="px-4 py-2 bg-amber-200 text-amber-700 font-bold text-sm rounded-lg cursor-not-allowed">Pending</button>
-            ) : hasOtherPartyRequestedTermination ? (
-               <button onClick={handleTerminationClick} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-sm rounded-lg shadow transition-colors">Continue Terminate</button>
-            ) : (
-               <button onClick={handleTerminationClick} className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm rounded-lg shadow transition-colors">Terminate this contract</button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="relative w-full h-64 sm:h-56 rounded-2xl overflow-hidden shadow flex flex-col justify-end group/bg">
-        {data.bgImageUrl ? (
-          <Image src={data.bgImageUrl} alt="Background" fill className="object-cover" />
-        ) : (
-          <div className="absolute inset-0 bg-gray-200" />
-        )}
-
-        {bannerOverlay}
-
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 sm:p-6 flex flex-col items-start justify-end gap-3 sm:flex-row sm:items-end sm:justify-between text-white">
-          <div className="w-full min-w-0 flex-1">
-            <Link 
-                href="/dashboard/mycontracts"
-                className="flex items-center gap-2 text-sm font-medium text-white/70 hover:text-white transition-colors mb-2"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back to Contracts
-            </Link>
-            <h1 className="text-2xl sm:text-3xl font-bold truncate max-w-full sm:max-w-[90%]">{data.contractTitle}</h1>
-            <div className="flex items-center gap-3 mt-2 relative group/logo">
-              {data.companyLogoUrl ? (
-                <div className="relative w-[38px] h-[38px] rounded bg-white p-0.5 overflow-hidden">
-                  <Image src={data.companyLogoUrl} alt={data.companyName} fill className="object-cover" />
-                </div>
-              ) : (
-                <div className="w-[38px] h-[38px] rounded bg-white/20 flex items-center justify-center">
-                  <span className="text-sm font-bold">{data.companyName.charAt(0)}</span>
-                </div>
+                <span className="text-sm font-semibold text-hv-sub">{initials(data.companyName)}</span>
               )}
               {logoOverlay}
-              <span className="min-w-0 truncate text-base sm:text-lg font-medium">{data.companyName}</span>
-            </div>
+            </span>
+            <p className="min-w-0 truncate text-[15px] text-hv-sub">
+              <span className="font-medium text-hv-ink">{data.companyName}</span>
+              {role ? ` · You are ${role}` : ""}
+            </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {headerActions}
-          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setIsChatOpen(true)} className={btnLine}>
+            Ask Hive AI
+          </button>
+          {headerActions}
         </div>
       </div>
+    </header>
+  );
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow">
-          <h2 className="font-semibold text-lg">Summary</h2>
-          <p className="mt-2 text-gray-700 whitespace-pre-line">{data.summary}</p>
-          <div className="mt-4 space-y-2 text-sm">
-            <p><strong>Start Date:</strong> {new Date(data.startDate).toDateString()}</p>
-            <p><strong>Deadline:</strong> {new Date(data.deadline).toDateString()}</p>
-            <p>
-              <strong>Status: </strong> 
-              <span className="capitalize px-2 py-0.5 bg-gray-100 rounded text-gray-800 font-medium">
-                {data?.contractStatus?.replace(/_/g, " ") || 'Draft'}
-              </span>
-            </p>
-            <div className="pt-2 border-t border-gray-100 mt-2 space-y-1">
-              <p className="text-xs text-gray-500"><strong>Creator Email:</strong> {data.ownerEmail || "N/A"}</p>
-              <p className="text-xs text-gray-500"><strong>Counterparty Email:</strong> {data.partyB_Email || "N/A"}</p>
+  /* -------------------------------- Notices -------------------------------- */
+  const notice =
+    data.contractStatus === "terminated" ? (
+      <div className="flex items-center gap-3 rounded-3xl bg-hv-red-soft px-6 py-4 text-hv-red">
+        <ShieldAlert className="size-5 shrink-0" />
+        <p className="text-[15px]">This contract has been terminated. No further changes can be made.</p>
+      </div>
+    ) : data.contractStatus === "active" && onRequestTerminate ? (
+      <div className="flex flex-col gap-4 rounded-3xl bg-hv-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-[15px] text-hv-body">
+          {hasUserRequestedTermination
+            ? "You asked to end this contract. Waiting for the other party to agree."
+            : hasOtherPartyRequestedTermination
+              ? "The other party wants to end this contract."
+              : "Either party can ask to end this contract. It ends when both agree."}
+        </p>
+        {hasUserRequestedTermination ? (
+          <span className="text-sm font-medium text-hv-sub">Pending</span>
+        ) : (
+          <button
+            type="button"
+            onClick={handleTerminationClick}
+            className={`inline-flex h-10 shrink-0 items-center rounded-full px-5 text-sm font-medium transition-colors ${focusRing} ${
+              hasOtherPartyRequestedTermination
+                ? "bg-hv-red text-white hover:opacity-90"
+                : "text-hv-red shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:bg-hv-red-soft"
+            }`}
+          >
+            {hasOtherPartyRequestedTermination ? "Agree to end" : "Request to end"}
+          </button>
+        )}
+      </div>
+    ) : null;
+
+  /* -------------------------------- Sidebar -------------------------------- */
+  const sidebar = (
+    <aside className="flex flex-col gap-6 xl:max-h-full xl:self-start xl:overflow-y-auto">
+      <section className={tile}>
+        <h2 className={heading}>Details</h2>
+        <dl className="mt-4 divide-y divide-hv-line text-[15px]">
+          {[
+            { k: "Start date", v: start ?? "—" },
+            { k: "Deadline", v: end ?? "—" },
+            {
+              k: "Value",
+              v: activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} /> : "—",
+            },
+            { k: "Created by", v: data.ownerEmail || "—" },
+            { k: "Counterparty", v: data.partyB_Email || "Not invited yet" },
+          ].map((row) => (
+            <div key={row.k} className="flex items-baseline justify-between gap-4 py-3 first:pt-0">
+              <dt className="shrink-0 text-hv-sub">{row.k}</dt>
+              <dd className="min-w-0 truncate text-right font-medium text-hv-ink" title={typeof row.v === "string" ? row.v : undefined}>
+                {row.v}
+              </dd>
             </div>
-          </div>
-        </div>
+          ))}
+        </dl>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-lg">Progress</h2>
-            {isStarted ? (
-              (finance && totalMilestones > 0) && (
-                <span className="text-[10px] bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border border-blue-100">
-                  Milestone Based
-                </span>
-              )
-            ) : (
-              <span className="text-[10px] bg-gray-50 text-gray-500 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border border-gray-100">
-                Awaiting Agreement
-              </span>
-            )}
+        <div className="mt-4 rounded-2xl bg-hv-chip px-4 py-3">
+          <div className="flex items-baseline justify-between text-[15px]">
+            <span className="text-hv-sub">Progress</span>
+            <span className="font-medium tabular-nums text-hv-ink">{displayedProgress}%</span>
           </div>
-          <div className="mt-3 w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-            <div 
-              className="bg-blue-600 h-full rounded-full transition-all duration-700 ease-out shadow-sm" 
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white">
+            <div
+              className={`h-full rounded-full transition-[width] duration-700 ${displayedProgress === 100 ? "bg-hv-green" : "bg-hv-brand"}`}
               style={{ width: `${displayedProgress}%` }}
             />
           </div>
-          <div className="flex justify-between items-center mt-2">
-            <p className="text-sm font-bold text-gray-900">{displayedProgress}% Completed</p>
-            {(finance && totalMilestones > 0) && (
-              <p className="text-xs text-gray-500 font-medium">{paidMilestonesCount} of {totalMilestones} Paid</p>
-            )}
-          </div>
-          <div className="mt-4">
-            <h3 className="font-semibold">Key Points</h3>
-            <ul className="list-disc ml-6 mt-2 text-sm text-gray-700">
-              {data.keypoints?.map((k: string, idx: number) => {
-                const isPaymentPoint = k.toLowerCase().trim().startsWith("payment:");
-                if (isPaymentPoint && activeFinance) {
-                  return (
-                    <li key={idx}>
-                      <strong>Payment:</strong> <Money amount={activeFinance.totalAmount} currency={activeFinance.currency} digits={2} />
-                    </li>
-                  );
-                }
-                return <li key={idx}>{k}</li>;
-              })}
-            </ul>
-          </div>
+          {totalMilestones > 0 && (
+            <p className="mt-2 text-sm text-hv-sub">
+              {paidMilestonesCount} of {totalMilestones} payments made
+            </p>
+          )}
         </div>
+      </section>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow flex flex-col">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="font-semibold text-lg">Finance Overview</h2>
-            <Landmark className="w-5 h-5 text-gray-400" />
-          </div>
+      <nav className="rounded-3xl bg-hv-card p-2" aria-label="Contract tools">
+        {[
+          { key: "doc", icon: FileText, title: "Document", href: `${basePath}/document` },
+          { key: "conv", icon: MessageSquare, title: conversationPreview ? "Conversation" : "Start a conversation", href: `${basePath}/conversation` },
+          { key: "risk", icon: ShieldAlert, title: "Risk check", href: `${basePath}/riskdetect` },
+        ].map(({ key, icon: Icon, title, href }) => (
+          <Link
+            key={key}
+            href={href}
+            className={`group flex items-center gap-3 rounded-2xl px-4 py-3.5 transition-colors hover:bg-hv-chip ${focusRing}`}
+          >
+            <Icon className="size-[18px] shrink-0 text-hv-sub" />
+            <span className="flex-1 text-[15px] font-medium text-hv-ink">{title}</span>
+            <ArrowUpRight className="size-4 text-hv-muted transition-colors group-hover:text-hv-ink" />
+          </Link>
+        ))}
+      </nav>
+    </aside>
+  );
 
-          {(activeFinance || isEditing) ? (
-            <div className="flex-1 flex flex-col gap-4">
-              {isEditing ? (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="text-[10px] text-gray-500 uppercase font-bold mb-1 block">Total Amount</label>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1.5 text-xs text-gray-400 font-bold">$</span>
-                        <input 
-                          type="number"
-                          value={activeFinance?.totalAmount || 0}
-                          onChange={(e) => onFinanceChange?.({ ...activeFinance, totalAmount: Number(e.target.value) })}
-                          className="w-full pl-6 pr-2 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-gray-500 uppercase font-bold mb-1 block">Currency</label>
-                      <select 
-                        value={activeFinance?.currency || "USD"}
-                        onChange={(e) => onFinanceChange?.({ ...activeFinance, currency: e.target.value })}
-                        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all appearance-none"
-                      >
-                        <option value="USD">USD ($)</option>
-                        <option value="EUR">EUR (€)</option>
-                        <option value="GBP">GBP (£)</option>
-                        <option value="INR">INR (₹)</option>
-                      </select>
-                    </div>
-                  </div>
+  /* ---------------------------------- Tabs --------------------------------- */
+  const overviewTab = (
+    <section className="p-6">
+      <h2 className={heading}>Summary</h2>
+      <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-hv-body">{data.summary || "No summary yet."}</p>
 
-                  <div className="pt-4 border-t border-gray-100">
-                    <div className="flex items-center justify-between mb-3">
-                      <p className="text-[10px] text-blue-600 uppercase font-bold">Milestones Schedule</p>
-                      <span className="text-[10px] text-gray-400 font-medium">{activeFinance?.milestones?.length || 0} items</span>
-                    </div>
-                    
-                    <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1 custom-scrollbar pb-2">
-                      {activeFinance?.milestones?.length === 0 ? (
-                        <div className="text-center py-6 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-                           <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">No milestones yet</p>
-                        </div>
-                      ) : (
-                        activeFinance?.milestones?.map((m, idx) => (
-                          <div key={idx} className="p-3 bg-gray-50 rounded-xl border border-gray-200 flex flex-col gap-2 relative group animate-in fade-in slide-in-from-top-2">
-                            <button 
-                              onClick={() => {
-                                const newM = activeFinance?.milestones?.filter((_, i) => i !== idx);
-                                onFinanceChange?.({ ...activeFinance, milestones: newM });
-                              }}
-                              className="absolute top-2 right-2 p-1.5 text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-all bg-white rounded-full shadow-sm"
-                            >
-                              <X size={12} />
-                            </button>
-                            <div>
-                              <input 
-                                type="text"
-                                value={m.title}
-                                onChange={(e) => {
-                                  const newM = [...(activeFinance?.milestones || [])];
-                                  newM[idx].title = e.target.value;
-                                  onFinanceChange?.({ ...activeFinance, milestones: newM });
-                                }}
-                                placeholder="Milestone Title"
-                                className="w-[90%] bg-transparent border-b border-gray-200 text-xs font-bold outline-none focus:border-blue-500 pb-0.5 transition-colors"
-                              />
-                            </div>
-                            <div className="grid grid-cols-1 gap-2 mt-1 sm:grid-cols-2">
-                              <div className="flex items-center gap-1.5 bg-white border border-gray-200 px-2 py-1.5 rounded-lg shadow-sm">
-                                <span className="text-[10px] text-gray-400 font-bold">
-                                  {activeFinance?.currency === "INR" ? "₹" : activeFinance?.currency === "GBP" ? "£" : activeFinance?.currency === "EUR" ? "€" : "$"}
-                                </span>
-                                <input 
-                                  type="number"
-                                  value={m.amount}
-                                  onChange={(e) => {
-                                    const newM = [...(activeFinance?.milestones || [])];
-                                    newM[idx].amount = Number(e.target.value);
-                                    onFinanceChange?.({ ...activeFinance, milestones: newM });
-                                  }}
-                                  className="w-full text-xs font-bold outline-none bg-transparent"
-                                />
-                              </div>
-                              <input 
-                                type="date"
-                                value={m.dueDate ? new Date(m.dueDate).toISOString().split('T')[0] : ""}
-                                onChange={(e) => {
-                                  const newM = [...(activeFinance?.milestones || [])];
-                                  newM[idx].dueDate = e.target.value;
-                                  onFinanceChange?.({ ...activeFinance, milestones: newM });
-                                }}
-                                className="text-[10px] bg-white border border-gray-200 px-2 py-1.5 rounded-lg shadow-sm outline-none focus:border-blue-500 font-bold text-gray-700"
-                              />
-                            </div>
-                          </div>
-                        ))
-                      )}
-                      
-                      <button 
-                         onClick={() => {
-                           const newM = [...(activeFinance?.milestones || []), { title: "", amount: 0, dueDate: new Date().toISOString().split('T')[0], isPaid: false }];
-                           onFinanceChange?.({ ...activeFinance, milestones: newM });
-                         }}
-                         className="w-full py-2.5 border-2 border-dashed border-gray-200 text-gray-400 text-xs font-bold rounded-xl hover:border-blue-300 hover:text-blue-600 hover:bg-blue-50 transition-all flex items-center justify-center gap-2 group"
-                      >
-                        <Bot size={14} className="group-hover:animate-bounce" /> Add Milestone
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-end">
-                      <div>
-                        <p className="text-xs text-gray-500 uppercase font-medium">Total Value</p>
-                        <p className="text-2xl font-bold text-gray-900 leading-none mt-1">
-                          <Money amount={activeFinance?.totalAmount || 0} currency={activeFinance?.currency} digits={2} />
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs text-gray-500 uppercase font-medium">Paid</p>
-                        <p className="text-lg font-semibold text-blue-600 leading-none mt-1">
-                          {displayedProgress}%
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                      <div 
-                        className="bg-blue-500 h-full rounded-full transition-all duration-500" 
-                        style={{ width: `${displayedProgress}%` }}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                        <p className="text-[10px] text-gray-500 uppercase font-bold mb-0.5">Paid to date</p>
-                        <p className="text-sm font-bold text-gray-900">
-                          <Money amount={activeFinance?.paidAmount || 0} currency={activeFinance?.currency} digits={0} />
-                        </p>
-                      </div>
-                      <div className="bg-blue-50 p-2.5 rounded-lg border border-blue-100">
-                        <p className="text-[10px] text-blue-600 uppercase font-bold mb-0.5">Remaining</p>
-                        <p className="text-sm font-bold text-blue-700">
-                          <Money amount={activeFinance?.dueAmount || 0} currency={activeFinance?.currency} digits={0} />
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {activeFinance?.milestones && activeFinance.milestones.length > 0 && (
-                    <div className="mt-auto pt-4 border-t border-gray-100">
-                      {(() => {
-                        const nextMilestone = activeFinance.milestones.find(m => !m.isPaid);
-                        if (!nextMilestone) return (
-                          <div className="flex items-center gap-2 text-green-600 text-xs font-semibold py-1">
-                            <CreditCard size={14} />
-                            All payments completed
-                          </div>
-                        );
-                        return (
-                          <div className="space-y-1.5">
-                            <p className="text-[10px] text-gray-500 uppercase font-bold">Next Milestone</p>
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-gray-700 truncate max-w-[140px]">{nextMilestone.title || "Payment"}</span>
-                              <span className="text-xs font-extrabold text-blue-600">
-                                <Money amount={nextMilestone.amount} currency={activeFinance.currency} digits={2} />
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[10px] text-gray-500">
-                              <Calendar size={12} className="text-gray-400" />
-                              <span className="font-medium">Due: {new Date(nextMilestone.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
+      {keypoints.length > 0 && (
+        <>
+          <h2 className={`${heading} mt-8`}>Key points</h2>
+          <ul className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
+            {keypoints.map((k, idx) => {
+              const isPaymentPoint = k.toLowerCase().trim().startsWith("payment:");
+              return (
+                <li key={idx} className="flex gap-3 text-[15px] leading-relaxed text-hv-body">
+                  <CheckCircle2 className="mt-1 size-4 shrink-0 text-hv-brand" />
+                  {isPaymentPoint && activeFinance ? (
+                    <span>
+                      <span className="font-medium text-hv-ink">Payment:</span>{" "}
+                      <Money amount={activeFinance.totalAmount} currency={activeFinance.currency} digits={2} />
+                    </span>
+                  ) : (
+                    <span>{k}</span>
                   )}
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-gray-50 rounded-xl border border-dashed border-gray-200 mt-2">
-              <CreditCard className="w-10 h-10 text-gray-200 mb-3" />
-              <p className="text-sm text-gray-400 font-medium">No financial structure defined</p>
-              <p className="text-[11px] text-gray-400 mt-1 max-w-[180px]">Finance overview will appear once milestones are set.</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow">
-        <h2 className="font-semibold text-lg">Communication</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          Professional communication with the contract owner.
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setIsChatOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-black px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 transition-colors"
-          >
-            <Sparkles size={16} />
-            Ask AI Assistant
-          </button>
-
-          <Link
-            href={`${pathname}/conversation`}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            <MessageSquare size={16} />
-            {conversationPreview ? "View Human Conversation" : "Open Conversation"}
-          </Link>
-
-          <Link
-            href={`${pathname}/riskdetect`}
-            className="inline-flex items-center gap-2 rounded-lg border border-blue-600 text-blue-600 bg-blue-100 px-4 py-2 text-sm font-medium hover:bg-blue-200 transition-colors"
-          >
-            <ShieldAlert size={16} />
-            Risk Detect
-          </Link>
-        </div>
-      </div>
-
-      {activeFinance && !isEditing && (
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-            <h2 className="font-semibold text-lg text-gray-900">Financial Ledger</h2>
-            <span className={`px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider ${
-                activeFinance.paymentStatus === "completed" ? "bg-green-100 text-green-700" : 
-                activeFinance.paymentStatus === "partial" ? "bg-amber-100 text-amber-700" : 
-                "bg-gray-100 text-gray-600"
-            }`}>
-                {activeFinance.paymentStatus?.replace("_", " ") || "Pending"}
-            </span>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
-              <p className="text-xs font-medium text-gray-500 uppercase">Total Amount</p>
-              <p className="font-bold text-2xl text-gray-900 mt-1"><Money amount={activeFinance.totalAmount} currency={activeFinance.currency} digits={2} stacked /></p>
-            </div>
-            <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
-              <p className="text-xs font-medium text-blue-600 uppercase">Paid Amount</p>
-              <p className="font-bold text-2xl text-blue-700 mt-1"><Money amount={activeFinance.paidAmount} currency={activeFinance.currency} digits={2} stacked /></p>
-            </div>
-            <div className="bg-cyan-50 p-4 rounded-lg border border-cyan-100">
-              <p className="text-xs font-medium text-cyan-600 uppercase">Due Amount</p>
-              <p className="font-bold text-2xl text-cyan-700 mt-1"><Money amount={activeFinance.dueAmount} currency={activeFinance.currency} digits={2} stacked /></p>
-            </div>
-          </div>
-
-          {activeFinance.milestones && activeFinance.milestones.length > 0 && (
-            <div className="mt-8">
-              <h3 className="font-medium text-gray-900 mb-4">Payment Schedule</h3>
-              <div className="space-y-3">
-                {activeFinance.milestones.map((milestone, idx) => (
-                  <div key={idx} className={`flex flex-wrap items-center justify-between p-4 border rounded-lg transition-colors ${milestone.isPaid ? 'bg-gray-50 border-gray-200' : 'bg-white border-blue-100 hover:border-blue-300 shadow-sm'}`}>
-                    <div>
-                      <p className={`font-medium text-sm ${milestone.isPaid ? 'text-gray-500 line-through' : 'text-gray-900'}`}>
-                        {milestone.title || `Installment ${idx + 1}`}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-1">Due: {new Date(milestone.dueDate).toDateString()}</p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className={`font-semibold ${milestone.isPaid ? 'text-gray-400' : 'text-gray-900'}`}>
-                        <Money amount={milestone.amount} currency={activeFinance.currency} digits={2} />
-                      </span>
-                      
-                      {milestone.isPaid ? (
-                        <span className="bg-green-100 text-green-700 text-xs px-3 py-1.5 rounded-full font-bold flex items-center gap-1">
-                          Paid
-                        </span>
-                      ) : data?.contractStatus === "active" ? (
-                        userRoles?.isContractor ? (
-                          <button 
-                            onClick={() => onPayMilestone?.(idx)}
-                            disabled={isPaying === idx}
-                            className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-4 py-1.5 rounded-md font-bold transition-all shadow shadow-blue-200 hover:shadow-md disabled:bg-blue-400"
-                          >
-                            {isPaying === idx ? "Processing..." : "Mark as Paid"}
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-gray-600 font-medium bg-gray-100 px-2.5 py-1 rounded border border-gray-200">
-                            Awaiting Payment
-                          </span>
-                        )
-                      ) : (
-                        <span className="text-[11px] text-cyan-600 font-medium bg-cyan-50 px-2.5 py-1 rounded border border-cyan-200">
-                          Awaiting Signatures
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
+    </section>
+  );
 
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow">
-        <h2 className="font-semibold text-lg">Clauses</h2>
-        <ul className="list-disc ml-6 mt-2 text-gray-700">
-          {data.clauses?.map((c: string, idx: number) => (
-            <li key={idx}>{c}</li>
-          ))}
-        </ul>
+  const paymentsEditor = (
+    <section className="p-6">
+      <h2 className={heading}>Payment terms</h2>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="block">
+          <span className={label}>Total amount</span>
+          <div className="relative mt-1.5">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-hv-muted">
+              {currencySymbol(activeFinance?.currency)}
+            </span>
+            <input
+              type="number"
+              value={activeFinance?.totalAmount || 0}
+              onChange={(e) => onFinanceChange?.({ ...(activeFinance as Financial), totalAmount: Number(e.target.value) })}
+              className={`${inputCls} pl-7`}
+            />
+          </div>
+        </label>
+        <label className="block">
+          <span className={label}>Currency</span>
+          <select
+            value={activeFinance?.currency || "USD"}
+            onChange={(e) => onFinanceChange?.({ ...(activeFinance as Financial), currency: e.target.value })}
+            className={`${inputCls} mt-1.5`}
+          >
+            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="GBP">GBP (£)</option>
+            <option value="INR">INR (₹)</option>
+          </select>
+        </label>
       </div>
 
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow overflow-hidden">
-        <div className="flex justify-between items-center border-b border-gray-100 pb-3">
-            <div className="flex items-center gap-4">
-              <h2 className="font-semibold text-lg">Contract Document</h2>
-              
-              {data.versionHistory && data.versionHistory.length > 0 && !isEditing && (
-                <div className="flex bg-gray-100 p-1 rounded-lg">
-                  <button 
-                    onClick={() => setShowDiff?.(false)}
-                    className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${!showDiff ? "bg-white shadow text-black" : "text-gray-500 hover:text-black"}`}
-                  >
-                    Current Version
-                  </button>
-                  <button 
-                    onClick={() => setShowDiff?.(true)}
-                    className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${showDiff ? "bg-white shadow text-black" : "text-gray-500 hover:text-black"}`}
-                  >
-                    View Changes
-                  </button>
-                </div>
-              )}
-            </div>
-        </div>
-        
-        <div className="mt-4">
-          {isEditing ? (
-              <textarea
-                  value={editContent}
-                  onChange={(e) => setEditContent?.(e.target.value)}
-                  className="w-full min-h-[500px] p-4 text-sm font-mono bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none"
-                  placeholder="Type your contract edits here..."
+      <div className="mt-8 flex items-center justify-between">
+        <h3 className="text-[15px] font-medium text-hv-ink">Milestones</h3>
+        <span className="text-sm text-hv-muted">{totalMilestones}</span>
+      </div>
+
+      <div className="mt-3 space-y-2">
+        {activeFinance?.milestones?.map((m, idx) => (
+          <div
+            key={idx}
+            className="grid grid-cols-1 items-center gap-2 rounded-2xl bg-hv-chip p-2 sm:grid-cols-[minmax(0,1fr)_10rem_11rem_auto]"
+          >
+            <input
+              type="text"
+              value={m.title}
+              onChange={(e) => {
+                const newM = [...(activeFinance?.milestones || [])];
+                newM[idx].title = e.target.value;
+                updateMilestones(newM);
+              }}
+              placeholder={`Milestone ${idx + 1}`}
+              className={`${inputCls} bg-white`}
+            />
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-hv-muted">
+                {currencySymbol(activeFinance?.currency)}
+              </span>
+              <input
+                type="number"
+                value={m.amount}
+                onChange={(e) => {
+                  const newM = [...(activeFinance?.milestones || [])];
+                  newM[idx].amount = Number(e.target.value);
+                  updateMilestones(newM);
+                }}
+                className={`${inputCls} bg-white pl-7`}
               />
-          ) : showDiff && data.versionHistory && data.versionHistory.length > 0 ? (
-              <div className="border border-gray-200 rounded-lg overflow-hidden max-h-[600px] overflow-y-auto">
-                <ReactDiffViewer
-                  oldValue={data.versionHistory[data.versionHistory.length - 1].contentSnapshot}
-                  newValue={data.contractContent || ""}
-                  splitView={true}
-                  useDarkTheme={false}
-                  leftTitle="Previous Version"
-                  rightTitle="Proposed Changes"
-                />
-              </div>
-          ) : (
-              <div className="prose max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{data.contractContent || ""}</ReactMarkdown>
-              </div>
-          )}
-        </div>
-      </div>
-
-      {isChatOpen && (
-        <div className="fixed inset-y-0 right-0 w-full sm:w-96 bg-white shadow-2xl z-50 flex flex-col border-l border-gray-200 animate-in slide-in-from-right duration-300">
-          <div className="p-4 border-b flex items-center justify-between bg-gray-50">
-            <div className="flex items-center gap-2 text-blue-600">
-              <Bot size={20} />
-              <span className="font-bold">Hive AI</span>
             </div>
-            <button onClick={() => setIsChatOpen(false)} className="p-1 hover:bg-gray-200 rounded-full">
-              <X size={20} />
+            <input
+              type="date"
+              value={m.dueDate ? new Date(m.dueDate).toISOString().split("T")[0] : ""}
+              onChange={(e) => {
+                const newM = [...(activeFinance?.milestones || [])];
+                newM[idx].dueDate = e.target.value;
+                updateMilestones(newM);
+              }}
+              className={`${inputCls} bg-white`}
+            />
+            <button
+              type="button"
+              aria-label="Remove milestone"
+              onClick={() => updateMilestones((activeFinance?.milestones || []).filter((_, i) => i !== idx))}
+              className={`grid size-10 place-items-center justify-self-end rounded-full text-hv-muted transition-colors hover:bg-white hover:text-hv-red ${focusRing}`}
+            >
+              <X className="size-4" />
             </button>
           </div>
+        ))}
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {chatMessages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] px-4 py-2 rounded-2xl text-sm shadow-sm ${m.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-800"
-                  }`}>
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+        <button
+          type="button"
+          onClick={() =>
+            updateMilestones([
+              ...(activeFinance?.milestones || []),
+              { title: "", amount: 0, dueDate: new Date().toISOString().split("T")[0], isPaid: false },
+            ])
+          }
+          className={`flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-hv-line-strong py-3.5 text-sm font-medium text-hv-sub transition-colors hover:border-hv-brand hover:bg-hv-brand-soft hover:text-hv-brand ${focusRing}`}
+        >
+          <Plus className="size-4" /> Add milestone
+        </button>
+      </div>
+    </section>
+  );
+
+  const paymentsView = activeFinance ? (
+    <div className="space-y-8 p-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {[
+          { k: "Total", amount: activeFinance.totalAmount, tone: "text-hv-ink" },
+          { k: "Paid", amount: activeFinance.paidAmount, tone: "text-hv-green" },
+          { k: "Remaining", amount: activeFinance.dueAmount, tone: "text-hv-brand" },
+        ].map((s) => (
+          <div key={s.k} className="rounded-2xl bg-hv-chip px-5 py-4">
+            <p className={label}>{s.k}</p>
+            <p className={`mt-1 text-[1.75rem] font-medium tracking-[-0.03em] tabular-nums ${s.tone}`}>
+              <Money amount={s.amount || 0} currency={activeFinance.currency} digits={2} />
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <section>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className={heading}>Payment schedule</h2>
+          {totalMilestones > 0 && (
+            <span className="text-sm text-hv-sub">
+              {paidMilestonesCount} of {totalMilestones} paid
+            </span>
+          )}
+        </div>
+
+        {totalMilestones === 0 ? (
+          <div className="mt-4">{emptyState(CreditCard, "No milestones", "This contract has a total amount but no payment schedule.")}</div>
+        ) : (
+          <ol className="mt-4 divide-y divide-hv-line">
+            {activeFinance.milestones!.map((milestone, idx) => (
+              <li key={idx} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4 first:pt-0 last:pb-0">
+                <span
+                  className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-medium tabular-nums ${
+                    milestone.isPaid ? "bg-hv-green-soft text-hv-green" : "bg-hv-chip text-hv-sub"
+                  }`}
+                >
+                  {milestone.isPaid ? <CheckCircle2 className="size-4" /> : idx + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`truncate text-[15px] font-medium ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
+                    {milestone.title || `Installment ${idx + 1}`}
+                  </p>
+                  <p className="text-sm text-hv-sub">Due {formatDate(milestone.dueDate) ?? "—"}</p>
                 </div>
-              </div>
+                <span className={`text-[15px] font-medium tabular-nums ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
+                  <Money amount={milestone.amount} currency={activeFinance.currency} digits={2} />
+                </span>
+                <span className="w-full sm:w-40 sm:text-right">
+                  {milestone.isPaid ? (
+                    <span className="text-sm font-medium text-hv-green">Paid</span>
+                  ) : data.contractStatus === "active" ? (
+                    userRoles?.isContractor ? (
+                      <button
+                        type="button"
+                        onClick={() => onPayMilestone?.(idx)}
+                        disabled={isPaying === idx}
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:opacity-60 ${focusRing}`}
+                      >
+                        {isPaying === idx && <Loader2 className="size-3.5 animate-spin" />}
+                        {isPaying === idx ? "Saving" : "Mark as paid"}
+                      </button>
+                    ) : (
+                      <span className="text-sm text-hv-sub">Awaiting payment</span>
+                    )
+                  ) : (
+                    <span className="text-sm text-hv-sub">After signing</span>
+                  )}
+                </span>
+              </li>
             ))}
-            {isTyping && <div className="text-xs text-gray-400 animate-pulse">Assistant is thinking...</div>}
-            <div ref={chatEndRef} />
+          </ol>
+        )}
+      </section>
+    </div>
+  ) : (
+    <section className="p-6">{emptyState(CreditCard, "No payment terms yet", "Totals and milestones will appear here once they are set.")}</section>
+  );
+
+  // Only the negotiation editor has a Document tab (to edit the text); otherwise the document has its own page.
+  const documentTab = (
+    <section className="flex flex-col p-6 xl:h-full">
+      <h2 className={heading}>Edit document</h2>
+      <textarea
+        value={editContent}
+        onChange={(e) => setEditContent?.(e.target.value)}
+        className="mt-5 min-h-[60vh] w-full flex-1 rounded-2xl bg-hv-chip p-5 font-mono text-sm leading-relaxed text-hv-ink outline-none transition focus:bg-white focus:outline-2 focus:outline-hv-brand xl:min-h-80"
+        placeholder="Type your contract edits here..."
+      />
+    </section>
+  );
+
+  const clausesTab = (
+    <section className="p-6">
+      <h2 className={heading}>Clauses</h2>
+      {clauses.length === 0 ? (
+        <div className="mt-4">{emptyState(ListChecks, "No clauses", "Clauses extracted from the contract will be listed here.")}</div>
+      ) : (
+        <ol className="mt-4 divide-y divide-hv-line">
+          {clauses.map((c, idx) => (
+            <li key={idx} className="flex gap-4 py-4 first:pt-0 last:pb-0">
+              <span className="w-6 shrink-0 text-[15px] tabular-nums text-hv-muted">{idx + 1}.</span>
+              <p className="text-[15px] leading-relaxed text-hv-body">{c}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+
+  /* --------------------------------- Render -------------------------------- */
+  return (
+    <PageShell fill>
+      {header}
+
+      <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[minmax(0,1fr)] ${fillMin}`}>
+        <div className="min-w-0 space-y-6 xl:flex xl:min-h-0 xl:flex-col">
+          {notice}
+          {topContent}
+
+          <div
+            role="tablist"
+            aria-label="Contract sections"
+            className="flex w-full gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none] sm:w-fit"
+          >
+            {tabs.map((t) => {
+              const selected = activeTab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  role="tab"
+                  type="button"
+                  id={`tab-${t.key}`}
+                  aria-selected={selected}
+                  aria-controls={`panel-${t.key}`}
+                  onClick={() => setActiveTab(t.key)}
+                  className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
+                    selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
+                  }`}
+                >
+                  {t.label}
+                  {t.count !== undefined && <span className={`tabular-nums ${selected ? "text-white/60" : "text-hv-muted"}`}>{t.count}</span>}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="p-4 border-t">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
-                placeholder="Ask about this contract..."
-                className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <button onClick={handleSendMessage} className="bg-blue-600 text-white p-2 rounded-lg hover:bg-blue-700">
-                <Send size={18} />
-              </button>
-            </div>
+          {/* One panel for every tab: same size whichever tab is open; long content scrolls inside it. */}
+          <div
+            role="tabpanel"
+            id={`panel-${activeTab}`}
+            aria-labelledby={`tab-${activeTab}`}
+            className="rounded-3xl bg-hv-card xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+          >
+            {activeTab === "overview" && overviewTab}
+            {activeTab === "payments" && (isEditing ? paymentsEditor : paymentsView)}
+            {activeTab === "document" && documentTab}
+            {activeTab === "clauses" && clausesTab}
           </div>
         </div>
+
+        {sidebar}
+      </div>
+
+      {/* Hive AI drawer */}
+      {isChatOpen && (
+        <>
+          <div className="fixed inset-0 z-40 bg-hv-ink/20" onClick={() => setIsChatOpen(false)} aria-hidden="true" />
+          <aside
+            role="dialog"
+            aria-label="Hive AI"
+            className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-hv-card shadow-2xl animate-in slide-in-from-right duration-300 sm:w-104"
+          >
+            <div className="flex items-center justify-between border-b border-hv-line px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-8 place-items-center rounded-full bg-hv-brand-soft text-hv-brand">
+                  <Bot className="size-4" />
+                </span>
+                <p className="text-[15px] font-medium text-hv-ink">Hive AI</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setIsChatOpen(false)}
+                className={`grid size-9 place-items-center rounded-full text-hv-sub hover:bg-hv-chip hover:text-hv-ink ${focusRing}`}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {chatMessages.map((m, i) => (
+                <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`prose prose-sm max-w-[85%] rounded-2xl px-4 py-2.5 ${
+                      m.role === "user" ? "bg-hv-brand text-white prose-invert" : "bg-hv-chip text-hv-body"
+                    }`}
+                  >
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                  </div>
+                </div>
+              ))}
+              {isTyping && (
+                <div className="flex items-center gap-2 text-sm text-hv-muted">
+                  <Loader2 className="size-3.5 animate-spin" /> Thinking…
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form
+              className="border-t border-hv-line p-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendMessage();
+              }}
+            >
+              <div className="flex items-center gap-2 rounded-full bg-hv-chip p-1.5 pl-4">
+                <input
+                  type="text"
+                  autoFocus
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Ask about this contract…"
+                  className="flex-1 bg-transparent text-[15px] text-hv-ink outline-none placeholder:text-hv-muted"
+                />
+                <button
+                  type="submit"
+                  aria-label="Send"
+                  disabled={!chatInput.trim() || isTyping}
+                  className={`grid size-9 place-items-center rounded-full bg-hv-brand text-white transition-colors hover:bg-hv-brand-deep disabled:opacity-40 ${focusRing}`}
+                >
+                  <Send className="size-4" />
+                </button>
+              </div>
+            </form>
+          </aside>
+        </>
       )}
-    </div>
+    </PageShell>
   );
 }

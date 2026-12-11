@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { RefreshCcw, Loader2 } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
+import { btnInk } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
 
 export default function OnProgressContractPage() {
@@ -111,7 +112,7 @@ export default function OnProgressContractPage() {
         <button
           onClick={handleRenew}
           disabled={isRenewing}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 transition-all shadow-md shadow-indigo-200 disabled:bg-indigo-400"
+          className={btnInk}
         >
           {isRenewing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCcw size={16} />}
           Renew Contract

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
+import { btnLine } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
 
 export default function OtherContractPage() {
@@ -62,9 +63,9 @@ export default function OtherContractPage() {
         data?.contractStatus === "terminated" && data.viewerRole === "owner" && (
           <button
             onClick={handleDelete}
-            className="flex items-center gap-2 px-5 py-2.5 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 transition-all shadow-lg"
+            className={`${btnLine} text-hv-red`}
           >
-            <Trash2 className="w-5 h-5" />
+            <Trash2 className="size-4" />
             Delete Contract
           </button>
         )
