@@ -125,24 +125,26 @@ export function BackLink({ href, label = "Back" }: { href: string; label?: strin
   if (slot) {
     // The top bar sits outside .hive-site, so plain zinc colours (same as its menu button).
     return createPortal(
-      <Link
-        href={href}
-        aria-label={label}
-        className="grid size-9 place-items-center rounded-full bg-zinc-100 text-zinc-800 transition-colors hover:bg-zinc-200 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-zinc-950"
-      >
-        <ChevronLeft className="size-5" strokeWidth={2.25} />
-      </Link>,
+      <>
+        <Link
+          href={href}
+          aria-label={label}
+          className="-ml-1.5 grid h-10 w-8 place-items-center text-zinc-800 transition-colors hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-zinc-950"
+        >
+          <ChevronLeft className="size-6" strokeWidth={2} />
+        </Link>
+        <span aria-hidden="true" className="mx-1 h-6 w-px bg-zinc-300" />
+      </>,
       slot
     );
   }
   return (
     <Link
       href={href}
-      className={`hidden h-10 w-fit items-center gap-2 rounded-full pr-3 text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink md:inline-flex ${focusRing}`}
+      className={`hidden h-10 w-fit items-center gap-2 rounded-md pr-1 text-sm font-medium text-hv-sub transition-colors hover:text-hv-ink md:inline-flex ${focusRing}`}
     >
-      <span className="grid size-9 place-items-center rounded-full bg-hv-card">
-        <ChevronLeft className="size-[1.125rem]" strokeWidth={2.25} />
-      </span>
+      <ChevronLeft className="size-5" strokeWidth={2} />
+      <span aria-hidden="true" className="h-4 w-px bg-hv-line-strong" />
       {label}
     </Link>
   );
