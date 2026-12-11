@@ -46,16 +46,8 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
     ? { $or: [{ _id: contractId }, { contractId: contractId }] }
     : { contractId: contractId };
 
-  const filter = { ...idCondition, $or: conditions };
-  // FIX: Use $and to prevent $or collision
+  // $and keeps the id match and the access $or from colliding.
   const finalFilter = { $and: [idCondition, { $or: conditions }] };
-
-  console.log("DEBUG: getContractAndRole filters:", { 
-    contractId, 
-    clerkId, 
-    userEmails, 
-    finalFilter: JSON.stringify(finalFilter) 
-  });
 
   // 2. Update type to handle nulls from dummy IDs and the new ownerId
   type ContractLean = {
@@ -80,7 +72,7 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
     }
   ).findOne(finalFilter).populate("client").populate("contractor").lean();
 
-  console.log("DEBUG: contract found:", !!contract);
+
 
   if (!contract) return null;
 
@@ -101,7 +93,7 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
     (contract.partyB_ClerkId && contract.partyB_ClerkId === clerkId) || 
     (contract.partyB_Email && userEmails.includes(contract.partyB_Email.toLowerCase().trim()));
 
-  console.log("DEBUG: role calculation:", { isClient, isContractor, isOwner, isPartyB });
+
 
   // Drafts belong to their owner alone, even when the other party's email is already filled in
   // (e.g. a renewal saved as a draft).

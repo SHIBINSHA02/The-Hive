@@ -98,13 +98,13 @@ function Stepper({ index }: { index: number }) {
 
   return (
     <nav aria-label="Builder steps" className="rounded-[1.75rem] bg-hv-card p-3 sm:p-4">
-      <ol className="-m-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
+      <ol className="-m-1 flex gap-1 p-1 hv-scroll-x">
         {STEP_LABELS.map((label, i) => {
           const active = i === index;
           const done = !active && i !== REVIEW_INDEX && isComplete(i);
           const locked = !isReachable(i);
           return (
-            <li key={label} className="shrink-0 sm:flex-1">
+            <li key={label} className="shrink-0 snap-start sm:flex-1">
               <button
                 type="button"
                 disabled={locked}

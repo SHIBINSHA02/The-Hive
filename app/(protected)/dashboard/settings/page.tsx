@@ -71,8 +71,8 @@ export default function SettingsPage() {
                 )}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-lg font-medium tracking-[-0.02em] text-hv-ink">{profile?.name || "Your account"}</p>
-                {profile?.email && <p className="truncate text-[15px] text-hv-sub">{profile.email}</p>}
+                <p className="break-words text-lg font-medium tracking-[-0.02em] text-hv-ink">{profile?.name || "Your account"}</p>
+                {profile?.email && <p className="text-[15px] text-hv-sub [overflow-wrap:anywhere]">{profile.email}</p>}
               </div>
             </div>
             <button
@@ -123,7 +123,7 @@ export default function SettingsPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-medium text-hv-ink">{c.code}</span>
-                        <span className="block truncate text-sm text-hv-sub">{c.label.replace(/\s*\(.*\)$/, "")}</span>
+                        <span className="block break-words text-sm text-hv-sub">{c.label.replace(/\s*\(.*\)$/, "")}</span>
                       </span>
                       {selected && <Check className="size-4 shrink-0 text-hv-brand" />}
                     </button>
@@ -173,7 +173,7 @@ export default function SettingsPage() {
                           {selected && <span className="size-2.5 rounded-full bg-hv-brand" />}
                         </span>
                         <span className="w-28 shrink-0 text-[15px] font-medium text-hv-ink sm:w-40">{l.label}</span>
-                        <span className="min-w-0 flex-1 truncate text-[15px] tabular-nums text-hv-sub">{number}</span>
+                        <span className="min-w-0 flex-1 text-[15px] tabular-nums text-hv-sub [overflow-wrap:anywhere]">{number}</span>
                         <span className="hidden w-32 text-right text-[15px] tabular-nums text-hv-sub sm:block">{date}</span>
                       </button>
                     </li>
@@ -378,7 +378,7 @@ function PreviewTile({ currency, locale, rates }: { currency: string; locale: st
           <div className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-sm font-semibold text-hv-sub">NS</span>
             <span className="min-w-0">
-              <span className="block truncate text-[15px] font-medium text-hv-ink">{SAMPLE.company}</span>
+              <span className="block break-words text-[15px] font-medium text-hv-ink">{SAMPLE.company}</span>
               <span className="block text-sm text-hv-sub">You are the client</span>
             </span>
           </div>
@@ -422,7 +422,7 @@ function PreviewTile({ currency, locale, rates }: { currency: string; locale: st
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-3">
-                    <span className="truncate text-[15px] text-hv-ink">{m.title}</span>
+                    <span className="min-w-0 break-words text-[15px] text-hv-ink">{m.title}</span>
                     <span className="shrink-0 text-[15px] font-medium tabular-nums text-hv-ink">{money(m.amount)}</span>
                   </span>
                   <span className="flex items-baseline justify-between gap-3 text-sm text-hv-sub">

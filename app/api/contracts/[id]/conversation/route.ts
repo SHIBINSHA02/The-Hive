@@ -76,7 +76,7 @@ export async function GET(
     });
 
   } catch (error: any) {
-    console.error("DEBUG: Conversation API GET Error:", error);
+    console.error("Conversation API GET error:", error);
     return NextResponse.json({ 
       error: "Internal Server Error", 
       details: error.message,

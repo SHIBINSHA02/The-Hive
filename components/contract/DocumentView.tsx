@@ -421,7 +421,7 @@ function DocumentPage() {
                           {m.isPaid ? <Check className="size-3.5" /> : idx + 1}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-hv-ink">{m.title || `Installment ${idx + 1}`}</p>
+                          <p className="break-words text-sm font-medium text-hv-ink">{m.title || `Installment ${idx + 1}`}</p>
                           <p className="text-xs text-hv-sub">{m.isPaid ? "Paid" : `Due ${formatDate(m.dueDate) ?? "—"}`}</p>
                         </div>
                         <span className="shrink-0 text-sm font-medium tabular-nums text-hv-ink">
@@ -507,7 +507,7 @@ function TimelineItem({
       >
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-hv-ink">{title}</span>
-          <span className="block truncate text-xs text-hv-sub">{sub}</span>
+          <span className="block break-words text-xs text-hv-sub">{sub}</span>
         </span>
         {actionLabel && !active && (
           <span className="shrink-0 text-xs font-medium text-hv-brand opacity-70 group-hover:opacity-100">{actionLabel}</span>

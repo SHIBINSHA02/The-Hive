@@ -115,7 +115,7 @@ export default function OverviewPage() {
             {/* ---------- NEEDS YOU (full width) ---------- */}
             <section aria-labelledby="needs-you" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
               <h2 id="needs-you" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
-                Needs you{attention.length > 0 && <span className="font-normal text-hv-muted"> ({attention.length})</span>}
+                Needs you
               </h2>
 
               {attention.length === 0 ? (
@@ -129,7 +129,7 @@ export default function OverviewPage() {
                           href={item.href}
                           className={`group -mx-3 flex items-center gap-4 rounded-xl px-3 py-4 transition-colors hover:bg-hv-chip ${focusRing}`}
                         >
-                          <span className="min-w-0 flex-1 truncate text-[15px] text-hv-ink">
+                          <span className="min-w-0 flex-1 break-words text-[15px] text-hv-ink md:truncate">
                             <span className="font-medium">{item.title}</span>
                             <span className="text-hv-muted"> · {item.company}</span>
                           </span>
@@ -171,8 +171,8 @@ export default function OverviewPage() {
                         >
                           <span className="w-14 shrink-0 text-[15px] tabular-nums text-hv-sub">{shortDate(u.date)}</span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] text-hv-ink">{u.title}</span>
-                            <span className="block truncate text-sm text-hv-muted">{u.detail}</span>
+                            <span className="block break-words text-[15px] text-hv-ink">{u.title}</span>
+                            <span className="block break-words text-sm text-hv-muted">{u.detail}</span>
                           </span>
                         </Link>
                       </li>
@@ -261,8 +261,8 @@ export default function OverviewPage() {
                             className={`group -mx-3 flex items-center gap-4 rounded-xl px-3 py-3.5 transition-colors hover:bg-hv-chip ${focusRing}`}
                           >
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[15px] text-hv-ink">{c.title}</span>
-                              <span className="block truncate text-sm text-hv-muted">
+                              <span className="block break-words text-[15px] text-hv-ink">{c.title}</span>
+                              <span className="block break-words text-sm text-hv-muted">
                                 {c.company} · {c.status}
                               </span>
                             </span>
@@ -408,16 +408,16 @@ function Hero({
       </div>
 
       {figures.length > 0 && (
-        <ul className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-3 sm:gap-3">
-          {figures.map((f, i) => (
-            <li key={f.label} className={figures.length % 2 === 1 && i === figures.length - 1 ? "col-span-2 sm:col-span-1" : undefined}>
+        <ul className="-mx-1 mt-5 flex gap-2 px-1 hv-scroll-x sm:mx-0 sm:mt-6 sm:grid sm:grid-cols-3 sm:gap-3 sm:px-0">
+          {figures.map((f) => (
+            <li key={f.label} className="min-w-[9.5rem] flex-[1_0_auto] snap-start sm:min-w-0">
               <Link
                 href={f.href}
                 className={`group flex h-full items-center justify-between gap-3 rounded-2xl bg-hv-chip px-4 py-3 transition-colors hover:bg-hv-brand-soft sm:gap-4 sm:px-5 sm:py-4 ${focusRing}`}
               >
                 <span className="min-w-0">
-                  <span className="block truncate text-xl font-medium tracking-[-0.04em] text-hv-ink tabular-nums sm:text-2xl">{f.value}</span>
-                  <span className="mt-0.5 block truncate text-[13px] text-hv-sub sm:text-sm">{f.label}</span>
+                  <span className="block whitespace-nowrap text-xl sm:whitespace-normal sm:break-words font-medium tracking-[-0.04em] text-hv-ink tabular-nums sm:text-2xl">{f.value}</span>
+                  <span className="mt-0.5 block whitespace-nowrap text-[13px] sm:whitespace-normal text-hv-sub sm:text-sm">{f.label}</span>
                 </span>
                 <ArrowRight className="hidden size-4 shrink-0 text-hv-muted transition group-hover:translate-x-0.5 group-hover:text-hv-brand sm:block" />
               </Link>

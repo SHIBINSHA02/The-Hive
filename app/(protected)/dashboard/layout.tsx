@@ -36,7 +36,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           and their last content are never hidden behind it. pt-20 clears the fixed mobile top bar (h-16). */}
       <main
         id="app-main"
-        className={`${hideBottomNav ? "" : "mb-[calc(4rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-20 md:mb-0 md:p-8`}
+        className={`${hideBottomNav ? "" : "mb-[calc(4rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-20 md:mb-0 md:p-8`}
       >
         <PreferencesProvider>{children}</PreferencesProvider>
       </main>

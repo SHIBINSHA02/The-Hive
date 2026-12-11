@@ -252,7 +252,7 @@ export default function NotificationsPage() {
           <div
             role="group"
             aria-label="Filter notifications"
-            className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]"
+            className="flex max-w-full gap-1 self-start rounded-full bg-hv-card p-1.5 hv-scroll-x"
           >
             {filters.map((f) => {
               const selected = filter === f.key;
@@ -262,7 +262,7 @@ export default function NotificationsPage() {
                   type="button"
                   onClick={() => changeFilter(f.key)}
                   aria-pressed={selected}
-                  className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
+                  className={`inline-flex h-10 shrink-0 snap-start items-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
                     selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                   }`}
                 >
@@ -419,7 +419,7 @@ function Row({ n, onRead }: { n: Notification; onRead: (id: string) => void }) {
   const open = () => !n.isRead && onRead(n.id);
 
   // The title is the link; after:inset-0 stretches it over the whole row. "Mark as read" sits above it (z-10).
-  const titleClass = `block truncate text-[15px] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none ${
+  const titleClass = `block break-words text-[15px] lg:truncate after:absolute after:inset-0 after:content-[''] focus-visible:outline-none ${
     n.isRead ? "text-hv-body" : "font-medium text-hv-ink"
   }`;
 
@@ -444,9 +444,9 @@ function Row({ n, onRead }: { n: Notification; onRead: (id: string) => void }) {
               {!n.isRead && <span className="sr-only"> (unread)</span>}
             </button>
           )}
-          <p className="mt-0.5 truncate text-sm text-hv-sub">{n.description}</p>
+          <p className="mt-0.5 break-words text-sm text-hv-sub lg:truncate">{n.description}</p>
           {/* small screens: the other columns collapse into one line */}
-          <p className="mt-1 truncate text-sm text-hv-muted lg:hidden">
+          <p className="mt-1 break-words text-sm text-hv-muted lg:hidden">
             {[TYPE_LABEL[n.type], n.contractName, shortTime(n.timestamp)].filter(Boolean).join(" · ")}
           </p>
         </div>

@@ -147,12 +147,12 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
       >
         <Avatar src={contract.companyLogoUrl} name={company} size="sm" />
         <div className="min-w-0">
-          <Link href={href} className={`block truncate text-lg font-medium tracking-[-0.02em] text-hv-ink ${stretched}`}>
+          <Link href={href} className={`block break-words text-lg font-medium md:truncate tracking-[-0.02em] text-hv-ink ${stretched}`}>
             {title}
           </Link>
-          <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-hv-sub">
+          <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-hv-sub md:flex-nowrap">
             {renewalTag}
-            <span className="truncate">
+            <span className="min-w-0 break-words md:truncate">
               {company}
               {role ? ` · You are ${role}` : ""}
             </span>
@@ -176,30 +176,30 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
       <div className="flex items-start gap-3">
         <Avatar src={contract.companyLogoUrl} name={company} size="md" />
         <div className="min-w-0 flex-1 pt-0.5">
-          <p className="truncate text-[15px] font-medium text-hv-ink">{company}</p>
-          {role && <p className="truncate text-sm text-hv-sub">You are {role}</p>}
+          <p className="break-words text-[15px] font-medium text-hv-ink md:truncate">{company}</p>
+          {role && <p className="break-words text-sm text-hv-sub md:truncate">You are {role}</p>}
           {renewalTag && <div className="mt-1.5">{renewalTag}</div>}
         </div>
         {downloadButton}
       </div>
 
       <div>
-        <h3 className="line-clamp-2 text-2xl font-medium leading-tight tracking-[-0.03em] text-hv-ink">
+        <h3 className="break-words text-2xl md:line-clamp-2 font-medium leading-tight tracking-[-0.03em] text-hv-ink">
           <Link href={href} className={stretched}>
             {title}
           </Link>
         </h3>
-        {description && <p className="mt-2 line-clamp-2 text-[15px] leading-[1.55] text-hv-sub">{description}</p>}
+        {description && <p className="mt-2 line-clamp-4 text-[15px] md:line-clamp-2 leading-[1.55] text-hv-sub">{description}</p>}
       </div>
 
       <div className="mt-auto rounded-2xl bg-hv-chip px-4 py-3">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="truncate text-[15px] font-medium text-hv-ink">
+          <p className="min-w-0 break-words text-[15px] font-medium text-hv-ink">
             {start && end ? `${start} – ${end}` : end ? `Due ${end}` : start ? `From ${start}` : "No dates set"}
           </p>
           <p className="shrink-0 text-[15px] font-medium tabular-nums text-hv-ink">{progress}%</p>
         </div>
-        {otherParty && <p className="mt-0.5 truncate text-sm text-hv-sub">With {otherParty}</p>}
+        {otherParty && <p className="mt-0.5 break-words text-sm text-hv-sub">With {otherParty}</p>}
         <div className="mt-3">{bar}</div>
       </div>
     </div>

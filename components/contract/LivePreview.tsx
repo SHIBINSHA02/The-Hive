@@ -74,8 +74,8 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[1.75rem] bg-hv-card">
       <div className="flex items-center gap-2 border-b border-hv-line py-3 pl-5 pr-3 sm:pl-6">
         <div className="mr-auto min-w-0">
-          <h2 className="truncate text-[15px] font-medium text-hv-ink">Live preview</h2>
-          <p className="truncate text-xs text-hv-muted">Click a highlighted blank to fill it in</p>
+          <h2 className="text-[15px] font-medium text-hv-ink">Live preview</h2>
+          <p className="text-xs text-hv-muted">Click a highlighted blank to fill it in</p>
         </div>
         {hasData &&
           (blanks > 0 ? (

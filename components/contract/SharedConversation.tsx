@@ -288,7 +288,7 @@ export default function ContractConversationPage() {
                         selected ? "bg-hv-ink text-white" : "text-hv-ink hover:bg-hv-chip"
                       }`}
                     >
-                      <span className="block truncate text-[15px] font-medium">{thread.subject}</span>
+                      <span className="block break-words text-[15px] font-medium">{thread.subject}</span>
                       <span className={`text-sm ${selected ? "text-white/60" : "text-hv-sub"}`}>
                         {count} message{count !== 1 ? "s" : ""}
                       </span>
@@ -307,7 +307,7 @@ export default function ContractConversationPage() {
           {selectedThread ? (
             <>
               <div className="border-b border-hv-line px-6 py-5">
-                <h2 className="truncate text-lg font-medium tracking-[-0.02em] text-hv-ink">{selectedThread.subject}</h2>
+                <h2 className="break-words text-lg font-medium tracking-[-0.02em] text-hv-ink">{selectedThread.subject}</h2>
               </div>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
                 {selectedThread.messages?.length ? (

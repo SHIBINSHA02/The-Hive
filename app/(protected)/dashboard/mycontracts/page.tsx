@@ -224,12 +224,10 @@ function MyContracts() {
         {/* ---------- HEADER ---------- */}
         <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="inline-flex items-center rounded-full bg-hv-card px-3.5 py-[0.3125rem] text-sm font-medium text-hv-body">
-              {loading ? "Contracts" : `${contracts.length} contract${contracts.length === 1 ? "" : "s"}`}
-            </p>
+            {/* No count chip here: the "All" filter right below already shows how many contracts there are. */}
             <h1
               id="page-title"
-              className="mt-4 text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink"
+              className="text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink"
             >
               My contracts <span className="text-hv-muted">in one place.</span>
             </h1>
@@ -250,7 +248,7 @@ function MyContracts() {
           <div
             role="group"
             aria-label="Filter by stage"
-            className="flex gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none]"
+            className="flex gap-1 rounded-full bg-hv-card p-1.5 hv-scroll-x"
           >
             {[{ key: "all" as const, label: "All", count: contracts.length }, ...railStages.map((s) => ({ key: s.key, label: s.label, count: totals[s.key] }))].map(
               (t) => {
@@ -261,7 +259,7 @@ function MyContracts() {
                     type="button"
                     onClick={() => setActiveTab(t.key)}
                     aria-pressed={selected}
-                    className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
+                    className={`inline-flex h-10 shrink-0 snap-start items-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-medium transition-colors ${focusRing} ${
                       selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                     }`}
                   >

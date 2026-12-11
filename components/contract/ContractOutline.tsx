@@ -56,7 +56,7 @@ export function ContractOutline({
                 s.id === active ? "bg-hv-card font-medium text-hv-ink" : "text-hv-sub hover:text-hv-ink"
               }`}
             >
-              <span className="min-w-0 flex-1 truncate">{s.label}</span>
+              <span className="min-w-0 flex-1 break-words">{s.label}</span>
               {marked?.(s.id) && <span className="size-1.5 shrink-0 rounded-full bg-hv-blue" />}
             </button>
           </li>

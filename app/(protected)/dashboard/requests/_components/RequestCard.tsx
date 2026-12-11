@@ -62,13 +62,13 @@ export default function RequestCard({ contract, isOutbox, onWithdraw }: RequestC
       <div className="flex items-start gap-3">
         <Avatar src={contract.companyLogoUrl} name={company} />
         <div className="min-w-0 flex-1 pt-0.5">
-          <p className="truncate text-[15px] font-medium text-hv-ink">{company}</p>
-          <p className="truncate text-sm text-hv-sub">{party}</p>
+          <p className="break-words text-[15px] font-medium text-hv-ink md:truncate">{company}</p>
+          <p className="break-words text-sm text-hv-sub md:truncate">{party}</p>
         </div>
       </div>
 
       <div>
-        <h3 className="line-clamp-2 text-2xl font-medium leading-tight tracking-[-0.03em] text-hv-ink">
+        <h3 className="break-words text-2xl md:line-clamp-2 font-medium leading-tight tracking-[-0.03em] text-hv-ink">
           <Link
             href={href}
             className="outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-hv-brand"
@@ -76,14 +76,14 @@ export default function RequestCard({ contract, isOutbox, onWithdraw }: RequestC
             {title}
           </Link>
         </h3>
-        {description && <p className="mt-2 line-clamp-2 text-[15px] leading-[1.55] text-hv-sub">{description}</p>}
+        {description && <p className="mt-2 line-clamp-4 text-[15px] md:line-clamp-2 leading-[1.55] text-hv-sub">{description}</p>}
       </div>
 
       <div className="mt-auto rounded-2xl bg-hv-chip px-4 py-3">
-        <p className="truncate text-[15px] font-medium text-hv-ink">
+        <p className="break-words text-[15px] font-medium text-hv-ink">
           {start && end ? `${start} – ${end}` : end ? `Due ${end}` : start ? `From ${start}` : "No dates set"}
         </p>
-        <p className="mt-0.5 truncate text-sm text-hv-sub">{updated ? `Updated ${updated}` : "Not updated yet"}</p>
+        <p className="mt-0.5 break-words text-sm text-hv-sub">{updated ? `Updated ${updated}` : "Not updated yet"}</p>
       </div>
 
       <div className="relative z-10 flex items-center gap-2">

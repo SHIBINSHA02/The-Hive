@@ -194,7 +194,7 @@ function Deadlines() {
       ) : (
         <>
           {/* ---------- NUMBERS ---------- */}
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+          <div className="-mx-1 flex gap-2 px-1 hv-scroll-x sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-0 xl:grid-cols-4">
             <Stat
               label="Overdue"
               value={t.overdueCount > 0 ? t.overdue : "Nothing"}
@@ -226,7 +226,7 @@ function Deadlines() {
                 className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:sticky xl:-top-8 xl:z-20 xl:-mt-3 xl:py-3"
                 style={{ backgroundColor: "var(--hv-chip)" }}
               >
-                <div role="group" aria-label="Show" className="flex w-full gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none] lg:w-auto">
+                <div role="group" aria-label="Show" className="flex w-full gap-1 rounded-full bg-hv-card p-1.5 hv-scroll-x lg:w-auto">
                   {(
                     [
                       { key: "all", label: "All" },
@@ -241,7 +241,7 @@ function Deadlines() {
                         type="button"
                         aria-pressed={selected}
                         onClick={() => setFilter(f.key)}
-                        className={`inline-flex h-10 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15px] font-medium transition-colors sm:gap-2 sm:px-4 lg:flex-none ${focusRing} ${
+                        className={`inline-flex h-10 flex-1 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15px] font-medium transition-colors sm:gap-2 sm:px-4 lg:flex-none ${focusRing} ${
                           selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                         }`}
                       >
@@ -332,8 +332,8 @@ function Deadlines() {
                       <Link href={c.href} className={`group -mx-3 block rounded-2xl px-3 py-4 transition-colors hover:bg-hv-chip ${focusRing}`}>
                         <span className="flex items-start justify-between gap-3">
                           <span className="min-w-0">
-                            <span className="block truncate text-[15px] font-medium text-hv-ink">{c.title}</span>
-                            <span className="block truncate text-sm text-hv-sub">
+                            <span className="block break-words text-[15px] font-medium text-hv-ink">{c.title}</span>
+                            <span className="block break-words text-sm text-hv-sub">
                               {c.company}
                               {c.next ? ` · next ${formatDate(c.next)?.replace(/,\s*\d{4}$/, "")}` : ""}
                             </span>
@@ -364,12 +364,12 @@ function Deadlines() {
 
 function Stat({ label, value, note, noteTone = "text-hv-muted" }: { label: string; value: string | null; note: string; noteTone?: string }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-hv-card p-4 sm:rounded-3xl sm:p-6">
-      <p className="line-clamp-2 text-[13px] leading-snug text-hv-sub sm:text-[15px]">{label}</p>
-      <p className={`mt-1 truncate text-xl font-normal leading-tight tracking-[-0.04em] tabular-nums text-hv-ink sm:mt-2 sm:text-[clamp(1.75rem,2.6vw,2.25rem)] sm:tracking-[-0.045em]`} title={value ?? undefined}>
+    <div className="w-[68%] min-w-[11rem] shrink-0 snap-start rounded-2xl bg-hv-card p-4 sm:w-auto sm:min-w-0 sm:rounded-3xl sm:p-6">
+      <p className="text-[13px] leading-snug text-hv-sub sm:text-[15px]">{label}</p>
+      <p className="mt-1 break-words text-2xl font-normal leading-tight tracking-[-0.04em] tabular-nums text-hv-ink sm:mt-2 sm:text-[clamp(1.75rem,2.6vw,2.25rem)] sm:tracking-[-0.045em]">
         {value ?? "—"}
       </p>
-      <p className={`mt-0.5 truncate text-xs sm:mt-1 sm:text-sm ${noteTone}`} title={note}>
+      <p className={`mt-0.5 break-words text-[13px] sm:mt-1 sm:text-sm ${noteTone}`}>
         {note}
       </p>
     </div>
@@ -396,10 +396,10 @@ function Ticket({ item }: { item: Item }) {
           <span className={`text-sm ${tone.when}`}>{whenText(item.days)}</span>
         </span>
 
-        <span className="mt-5 block truncate text-[clamp(1.75rem,2.4vw,2.25rem)] font-normal leading-tight tracking-[-0.045em] tabular-nums text-hv-ink">
+        <span className="mt-5 block break-words text-[clamp(1.75rem,2.4vw,2.25rem)] font-normal leading-tight tracking-[-0.045em] tabular-nums text-hv-ink">
           {isPayment ? item.amount : "Contract ends"}
         </span>
-        <span className="mt-1 block truncate text-[15px] font-medium text-hv-ink">
+        <span className="mt-1 block break-words text-[15px] font-medium text-hv-ink">
           {isPayment ? item.label : item.contractTitle}
         </span>
 
@@ -407,7 +407,7 @@ function Ticket({ item }: { item: Item }) {
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-hv-ink text-[0.6875rem] font-semibold text-white">
             {initials(item.company)}
           </span>
-          <span className="min-w-0 truncate text-sm text-hv-sub">
+          <span className="min-w-0 break-words text-sm text-hv-sub">
             {isPayment ? `${item.contractTitle} · ${item.company}` : item.company}
           </span>
           <ArrowUpRight className="ml-auto size-4 shrink-0 text-hv-muted transition-colors group-hover:text-hv-ink" />
@@ -455,9 +455,9 @@ function Skeleton() {
   const line = "rounded-full bg-hv-chip";
   return (
     <div className="animate-pulse space-y-6" aria-busy="true" aria-label="Loading">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+      <div className="-mx-1 flex gap-2 px-1 hv-scroll-x sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-0 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="rounded-2xl bg-hv-card p-4 sm:rounded-3xl sm:p-6">
+          <div key={i} className="w-[68%] min-w-[11rem] shrink-0 rounded-2xl bg-hv-card p-4 sm:w-auto sm:min-w-0 sm:rounded-3xl sm:p-6">
             <div className={`h-4 w-20 max-w-full sm:w-24 ${line}`} />
             <div className={`mt-3 h-6 w-24 max-w-full sm:mt-4 sm:h-8 sm:w-32 ${line}`} />
             <div className={`mt-2 h-3 w-16 max-w-full sm:mt-3 sm:w-20 ${line}`} />

@@ -148,8 +148,8 @@ export default function ReviewPage() {
       {/* ---------- TOOLBAR ---------- */}
       <div className="sticky top-[4.75rem] z-20 flex md:top-3 flex-wrap items-center gap-3 rounded-[1.75rem] bg-hv-card/90 p-3 pl-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md sm:flex-nowrap">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium text-hv-ink">{title}</p>
-          <p className="truncate text-sm text-hv-sub">
+          <p className="break-words text-[15px] font-medium text-hv-ink sm:truncate">{title}</p>
+          <p className="break-words text-sm text-hv-sub sm:truncate">
             {template.templateConfig.name} · about {pages} {pages === 1 ? "page" : "pages"}
             {refId && <> · Ref {refId}</>}
           </p>
@@ -236,7 +236,7 @@ export default function ReviewPage() {
                         className={`group flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-hv-chip ${focusRing}`}
                       >
                         <span className="size-1.5 shrink-0 rounded-full bg-hv-blue" />
-                        <span className="min-w-0 flex-1 truncate text-hv-ink">{fieldLabel(key)}</span>
+                        <span className="min-w-0 flex-1 break-words text-hv-ink">{fieldLabel(key)}</span>
                         <ArrowRight className="size-3.5 text-hv-muted transition-transform group-hover:translate-x-0.5" />
                       </Link>
                     </li>
@@ -374,7 +374,7 @@ function Party({ name, role }: { name?: string; role: string }) {
         {name ? initials(name) : "?"}
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[15px] text-hv-ink">{name || "Not set"}</p>
+        <p className="break-words text-[15px] text-hv-ink">{name || "Not set"}</p>
         <p className="text-xs text-hv-muted">{role}</p>
       </div>
     </div>

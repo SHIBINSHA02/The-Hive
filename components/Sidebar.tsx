@@ -128,8 +128,8 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
           <div className="mb-6 flex items-center gap-3 rounded-2xl bg-zinc-100 p-3">
             <UserButton appearance={{ elements: { avatarBox: "h-10 w-10" } }} />
             <div className="min-w-0">
-              <p className="truncate text-[15px] font-medium text-zinc-950">{user?.fullName || "User"}</p>
-              <p className="truncate text-sm text-zinc-500">{user?.primaryEmailAddress?.emailAddress}</p>
+              <p className="break-words text-[15px] font-medium text-zinc-950">{user?.fullName || "User"}</p>
+              <p className="text-sm text-zinc-500 [overflow-wrap:anywhere]">{user?.primaryEmailAddress?.emailAddress}</p>
             </div>
           </div>
 

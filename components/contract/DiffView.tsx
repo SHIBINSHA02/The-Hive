@@ -303,7 +303,7 @@ export default function DiffView({
               >
                 <UnfoldVertical className="size-3.5 shrink-0" />
                 Show {n} unchanged {n === 1 ? "line" : "lines"}
-                {it.section && <span className="truncate font-normal text-hv-sub">· {it.section}</span>}
+                {it.section && <span className="min-w-0 break-words font-normal text-hv-sub">· {it.section}</span>}
               </button>
             );
           }

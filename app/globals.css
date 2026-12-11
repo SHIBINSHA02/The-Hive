@@ -207,6 +207,19 @@ body {
   color: #fff;
 }
 
+/* A row that scrolls sideways (tabs, filter pills, stat tiles on phones) instead of squeezing or cutting
+   its items off with "…". Children should be shrink-0 (and snap-start to snap). */
+@utility hv-scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer components {
   .hv-btn {
     display: inline-flex;

@@ -78,7 +78,7 @@ export async function DELETE(
     });
 
   } catch (error: any) {
-    console.error("DEBUG: Conversation Message DELETE Error:", error);
+    console.error("Conversation message DELETE error:", error);
     return NextResponse.json({ error: "Internal Server Error", details: error.message }, { status: 500 });
   }
 }

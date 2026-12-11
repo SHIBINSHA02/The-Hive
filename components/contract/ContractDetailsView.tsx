@@ -180,13 +180,18 @@ function ContractDetailsViewInner({
     return () => window.removeEventListener("keydown", onKey);
   }, [anyOverlay]);
 
+  // Load the conversation preview once the contract has loaded, not again on every change to `data`
+  // (a logo save or an action replaces `data` and used to refetch it each time).
+  const hasData = !!data;
   useEffect(() => {
-    if (!contractId || !data) return;
-    fetch(`/api/contracts/${contractId}/conversation`, { cache: "no-store" })
+    if (!contractId || !hasData) return;
+    const ctrl = new AbortController();
+    fetch(`/api/contracts/${contractId}/conversation`, { cache: "no-store", signal: ctrl.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((conv) => conv && setConversationPreview(conv))
       .catch(() => {});
-  }, [contractId, data]);
+    return () => ctrl.abort();
+  }, [contractId, hasData]);
 
   const handleSendMessage = async (text?: string) => {
     const userMsg = (text ?? chatInput).trim();
@@ -354,7 +359,7 @@ function ContractDetailsViewInner({
               {logoOverlay}
             </span>
             <p className="min-w-0 text-[15px] leading-snug text-hv-sub">
-              <span className="block truncate font-medium text-hv-ink">{data.companyName}</span>
+              <span className="block break-words font-medium text-hv-ink">{data.companyName}</span>
               {role && <span className="block text-sm">You are {role}</span>}
             </p>
           </div>
@@ -545,9 +550,9 @@ function ContractDetailsViewInner({
           { k: "Created by", v: data.ownerEmail || "—" },
           { k: "Counterparty", v: data.partyB_Email || "Not invited yet" },
         ].map((row) => (
-          <div key={row.k} className="flex items-baseline justify-between gap-4 py-3 first:pt-0">
+          <div key={row.k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3 first:pt-0">
             <dt className="shrink-0 text-hv-sub">{row.k}</dt>
-            <dd className="min-w-0 truncate text-right font-medium text-hv-ink" title={typeof row.v === "string" ? row.v : undefined}>
+            <dd className="ml-auto min-w-0 text-right font-medium text-hv-ink [overflow-wrap:anywhere]">
               {row.v}
             </dd>
           </div>
@@ -599,7 +604,7 @@ function ContractDetailsViewInner({
       >
         <span className="min-w-0 flex-1">
           <span className={`block ${heading}`}>Details</span>
-          <span className="block truncate text-sm text-hv-sub">
+          <span className="block break-words text-sm text-hv-sub">
             {activeFinance && <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} />}
             {activeFinance && detailsSummary.length > 0 && " · "}
             {detailsSummary.join(" · ")}
@@ -968,7 +973,7 @@ function ContractDetailsViewInner({
           <div
             role="tablist"
             aria-label="Contract sections"
-            className="grid w-full auto-cols-fr grid-flow-col gap-1 rounded-full bg-hv-card p-1.5 sm:inline-flex sm:w-fit"
+            className="flex w-full gap-1 rounded-full bg-hv-card p-1.5 hv-scroll-x sm:inline-flex sm:w-fit sm:max-w-full"
           >
             {tabs.map((t) => {
               const selected = activeTab === t.key;
@@ -982,12 +987,12 @@ function ContractDetailsViewInner({
                   aria-selected={selected}
                   aria-controls={`panel-${t.key}`}
                   onClick={() => setActiveTab(t.key)}
-                  className={`inline-flex h-10 min-w-0 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors sm:gap-2 sm:px-4 sm:text-[15px] ${focusRing} ${
+                  className={`inline-flex h-10 flex-[1_0_auto] snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 sm:flex-none text-sm font-medium transition-colors sm:gap-2 sm:px-4 sm:text-[15px] ${focusRing} ${
                     selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                   }`}
                 >
                   <Icon className={`size-4 shrink-0 ${selected ? "" : "text-hv-muted"} hidden sm:hidden ${tabs.length > 3 ? "" : "min-[380px]:block"}`} />
-                  <span className="truncate">{t.label}</span>
+                  <span>{t.label}</span>
                   {t.count !== undefined && <span className={`tabular-nums ${selected ? "text-white/60" : "text-hv-muted"}`}>{t.count}</span>}
                 </button>
               );

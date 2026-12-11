@@ -169,7 +169,7 @@ function Requests() {
                 !loading && waitingOnYou > 0 ? "bg-hv-brand text-white" : "bg-hv-card text-hv-body"
               }`}
             >
-              {!loading && waitingOnYou > 0 && <span className="size-1.5 rounded-full bg-white" />}
+
               {loading ? "Requests" : waitingOnYou > 0 ? `${waitingOnYou} waiting on you` : "You're all caught up"}
             </p>
             <h1 className="mt-4 text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink">
@@ -184,7 +184,7 @@ function Requests() {
 
         {/* ---------- TABS + SEARCH ---------- */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div role="tablist" aria-label="Requests" className="flex w-full gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none] sm:w-auto">
+          <div role="tablist" aria-label="Requests" className="flex w-full gap-1 rounded-full bg-hv-card p-1.5 hv-scroll-x sm:w-auto">
             {tabs.map((t) => {
               const selected = tab === t.key;
               const Icon = t.icon;
@@ -195,18 +195,15 @@ function Requests() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setTab(t.key)}
-                  className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15px] font-medium transition-colors sm:flex-none sm:gap-2 sm:px-4 ${focusRing} ${
+                  className={`inline-flex h-10 flex-[1_0_auto] snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15px] font-medium transition-colors sm:flex-none sm:gap-2 sm:px-4 ${focusRing} ${
                     selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                   }`}
                 >
                   <Icon className="size-4" />
                   {t.label}
                   <span className={`tabular-nums ${selected ? "text-white/60" : "text-hv-muted"}`}>{loading ? "–" : t.count}</span>
-                  {!loading && t.alert > 0 && (
-                    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-hv-brand px-1.5 text-xs font-semibold text-white">
-                      {t.alert}
-                    </span>
-                  )}
+                  {/* One number per tab: the total. How many wait on you is in the header and the "Waiting on you" group. */}
+                  {!loading && t.alert > 0 && <span className="sr-only">, {t.alert} waiting on you</span>}
                 </button>
               );
             })}

@@ -256,7 +256,7 @@ export default function AnalyzerPage() {
                   <FileText className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium text-hv-ink">{file.name}</span>
+                  <span className="block text-[15px] font-medium text-hv-ink [overflow-wrap:anywhere]">{file.name}</span>
                   <span className="block text-sm text-hv-sub">
                     {file.size >= 1024 * 1024 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}
                   </span>
@@ -355,7 +355,7 @@ export default function AnalyzerPage() {
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-hv-chip">
               <div className="h-full rounded-full bg-hv-brand transition-[width] duration-500" style={{ width: `${Math.max(progress, 4)}%` }} />
             </div>
-            {preview && <p className="mt-4 truncate font-hvmono text-sm text-hv-muted">{preview}</p>}
+            {preview && <p className="mt-4 line-clamp-3 font-hvmono text-sm text-hv-muted [overflow-wrap:anywhere]">{preview}</p>}
           </section>
         )}
 

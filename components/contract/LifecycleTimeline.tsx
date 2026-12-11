@@ -119,7 +119,7 @@ function RenewalLink({ kind, link }: { kind: "from" | "to"; link: ContractLink }
       <RefreshCw className="size-4 shrink-0 text-hv-brand" />
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-hv-sub">{kind === "from" ? "Renewal of" : "Renewed as"}</span>
-        <span className="block truncate text-sm font-medium text-hv-ink">{link.title}</span>
+        <span className="block break-words text-sm font-medium text-hv-ink">{link.title}</span>
         <span className="mt-0.5 flex items-center gap-1.5 text-xs text-hv-sub">
           <span className={`size-1.5 rounded-full ${stage.dot}`} />
           {getStatusLabel(link.status)} · {formatDate(link.startDate)} – {formatDate(link.deadline)}

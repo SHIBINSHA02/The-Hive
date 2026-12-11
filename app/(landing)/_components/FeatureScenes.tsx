@@ -148,7 +148,7 @@ function Alerts() {
             <Bell className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="hv-small truncate font-semibold text-hv-ink">{it.t}</p>
+            <p className="hv-small break-words font-semibold text-hv-ink">{it.t}</p>
             <p className="text-[0.875rem] text-hv-sub">{it.s}</p>
           </div>
           {i === 0 && <span className="hv-caret ml-auto size-2.5 shrink-0 rounded-full bg-hv-red" />}
