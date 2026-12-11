@@ -7,11 +7,10 @@
 // Side panel: version timeline and payments.
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, usePathname } from "next/navigation";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import ReactDiffViewer, { DiffMethod } from "react-diff-viewer-continued";
 import { AlertTriangle, AlignLeft, ListOrdered, Check, ChevronDown, Download, FileText, GitCompare, History, Loader2 } from "lucide-react";
 import { Money } from "@/components/preferences/PreferencesProvider";
 import { formatDate, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
@@ -22,6 +21,8 @@ import { ContractPaper } from "./ContractPaper";
 import { ContractOutline } from "./ContractOutline";
 import { ContractPdfViewer } from "./ContractPdfViewer";
 import { parseContract } from "./parseContract";
+import DiffView from "./DiffView";
+import { describeVersion, versionsOf } from "./versionLabels";
 import { PageShell, chip, focusRing, tile, useToast, BackLink } from "./ui";
 
 // useSearchParams (Document/Changes in the URL) needs a Suspense boundary in the App Router.
@@ -34,20 +35,6 @@ export default function DocumentView() {
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const prettyAction = (a?: string) => (a ? a.replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Edited");
-
-/** True from `lg` up: side-by-side diff; below that one column. */
-function useWide() {
-  return useSyncExternalStore(
-    (cb) => {
-      const mq = window.matchMedia("(min-width: 1024px)");
-      mq.addEventListener("change", cb);
-      return () => mq.removeEventListener("change", cb);
-    },
-    () => window.matchMedia("(min-width: 1024px)").matches,
-    () => true
-  );
-}
 
 // Markdown, for documents that aren't in the template format (e.g. uploaded contracts).
 const md: Components = {
@@ -73,7 +60,6 @@ function DocumentPage() {
   const contractId = decodeURIComponent(contractname as string);
   const pathname = usePathname();
   const backHref = pathname.replace(/\/document\/?$/, "");
-  const wide = useWide();
   const { toast, showToast } = useToast();
 
   const [contract, setContract] = useState<Contract | null>(null);
@@ -91,7 +77,7 @@ function DocumentPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [contentsOpen]);
-  // Which earlier version "Changes" compares against (index into versionHistory); null = the latest one.
+  // Which earlier version "Changes" compares with the current text (index into versions); null = the one before current.
   const [baseIndex, setBaseIndex] = useState<number | null>(null);
     const [view, setView] = useUrlChoice("view", "pages", ["pages", "text", "changes"] as const);
 
@@ -183,14 +169,17 @@ function DocumentPage() {
       </PageShell>
     );
 
-  const history = contract.versionHistory ?? [];
+  // Every version of the text, oldest first; the last one is the current text.
+  const versions = versionsOf(contract);
+  const latest = versions[versions.length - 1];
+  const history = versions.slice(0, -1); // earlier versions, the ones you can compare with
   const hasHistory = history.length > 0;
   const base = hasHistory ? history[baseIndex ?? history.length - 1] : null;
-  const baseNumber = (baseIndex ?? history.length - 1) + 1;
+  const baseNumber = base?.revision ?? 1;
   const showChanges = view === "changes" && !!base;
   // Pages need the template layout; other documents (e.g. uploads) are shown as text.
   const mode: "pages" | "text" | "changes" = showChanges ? "changes" : view === "pages" && structured ? "pages" : "text";
-  const lastChange = hasHistory ? formatDate(history[history.length - 1].updatedAt) : null;
+  const lastChange = hasHistory ? formatDate(latest.updatedAt) : null;
   const milestones = finance?.milestones ?? [];
   const stage = getStage(contract.contractStatus);
   const refId = contract.contractId ? String(contract.contractId).slice(0, 8).toUpperCase() : undefined;
@@ -297,10 +286,10 @@ function DocumentPage() {
               <div className="flex flex-wrap items-center gap-3 border-b border-hv-line px-5 py-4">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[15px] font-medium text-hv-ink">
-                    Version {baseNumber} → current
+                    Version {baseNumber} → version {latest.revision} (current)
                   </h2>
                   <p className="text-sm text-hv-sub">
-                    {prettyAction(base.action)} · {formatDate(base.updatedAt) ?? "—"}
+                    Latest: {describeVersion(latest, contract)} · {formatDate(latest.updatedAt) ?? "—"}
                   </p>
                 </div>
                 {history.length > 1 && (
@@ -312,74 +301,24 @@ function DocumentPage() {
                       className={`h-9 appearance-none rounded-full bg-hv-chip pl-3.5 pr-9 text-sm font-medium text-hv-ink ${focusRing}`}
                     >
                       {history.map((h, i) => (
-                        <option key={i} value={i}>
-                          Version {i + 1} · {formatDate(h.updatedAt) ?? "—"}
+                        <option key={h.revision} value={i}>
+                          Compare with version {h.revision} · {formatDate(h.updatedAt) ?? "—"}
                         </option>
                       ))}
                     </select>
                     <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-hv-sub" />
                   </label>
                 )}
-                <div className="flex basis-full gap-3 text-xs text-hv-sub">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-sm bg-hv-red-soft ring-1 ring-hv-red/30" /> Removed
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-sm bg-hv-green-soft ring-1 ring-hv-green/30" /> Added
-                  </span>
-                </div>
               </div>
-
-              {base.contentSnapshot === content ? (
-                <div className="flex flex-col items-center px-6 py-16 text-center">
-                  <Check className="size-7 text-hv-green" />
-                  <p className="mt-3 text-[15px] font-medium text-hv-ink">No differences</p>
-                  <p className="mt-1 text-sm text-hv-sub">The text is the same as version {baseNumber}.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto text-sm">
-                  <ReactDiffViewer
-                    oldValue={base.contentSnapshot}
-                    newValue={content}
-                    splitView={wide}
-                    hideLineNumbers={!wide}
-                    showDiffOnly
-                    extraLinesSurroundingDiff={2}
-                    compareMethod={DiffMethod.WORDS}
-                    leftTitle={wide ? `Version ${baseNumber}` : undefined}
-                    rightTitle={wide ? "Current" : undefined}
-                    styles={{
-                      variables: {
-                        light: {
-                          diffViewerBackground: "#ffffff",
-                          diffViewerColor: "#3f3f46",
-                          diffViewerTitleBackground: "#fafafa",
-                          diffViewerTitleColor: "#09090b",
-                          diffViewerTitleBorderColor: "#e4e4e7",
-                          addedBackground: "#eef8f1",
-                          addedColor: "#14532d",
-                          removedBackground: "#fef1ef",
-                          removedColor: "#7f1d1d",
-                          wordAddedBackground: "#bfe5c9",
-                          wordRemovedBackground: "#f9c9c1",
-                          addedGutterBackground: "#e3f3e8",
-                          removedGutterBackground: "#fde8e5",
-                          gutterBackground: "#fafafa",
-                          gutterColor: "#a1a1aa",
-                          codeFoldBackground: "#f4f4f5",
-                          codeFoldGutterBackground: "#f4f4f5",
-                          codeFoldContentColor: "#52525b",
-                          emptyLineBackground: "#ffffff",
-                        },
-                      },
-                      contentText: { fontFamily: "inherit", fontSize: "14px", lineHeight: "1.65", whiteSpace: "pre-wrap", wordBreak: "break-word" },
-                      titleBlock: { fontFamily: "inherit", fontSize: "13px", fontWeight: 500, padding: "10px 14px" },
-                      codeFold: { fontSize: "13px" },
-                      marker: { paddingLeft: "6px", paddingRight: "4px" },
-                    }}
-                  />
-                </div>
-              )}
+              <div className="p-3 sm:p-4">
+                <DiffView
+                  oldText={base.content}
+                  newText={content}
+                  oldLabel={`version ${baseNumber}`}
+                  newLabel={`version ${latest.revision}`}
+                  emptyMessage={`The current text is the same as version ${baseNumber}.`}
+                />
+              </div>
             </section>
           ) : mode === "pages" ? null : content ? (
             <div className="relative">
@@ -428,15 +367,22 @@ function DocumentPage() {
               {hasHistory && <span className={`${chip} ml-auto !bg-hv-chip !py-0.5 text-xs`}>{history.length + 1}</span>}
             </div>
             <ol className="mt-4">
-              <TimelineItem first last={!hasHistory} title="Current version" sub={lastChange ? `Since ${lastChange}` : "Original"} active={!showChanges} onClick={() => setView(structured ? "pages" : "text")} />
+              <TimelineItem
+                first
+                last={!hasHistory}
+                title={`Version ${latest.revision} · current`}
+                sub={`${describeVersion(latest, contract)}${lastChange ? ` · ${lastChange}` : ""}`}
+                active={!showChanges}
+                onClick={() => setView(structured ? "pages" : "text")}
+              />
               {[...history].reverse().map((h, r) => {
                 const i = history.length - 1 - r;
                 return (
                   <TimelineItem
-                    key={i}
+                    key={h.revision}
                     last={i === 0}
-                    title={`Version ${i + 1}`}
-                    sub={`${prettyAction(h.action)} · ${formatDate(h.updatedAt) ?? "—"}`}
+                    title={`Version ${h.revision}`}
+                    sub={`${describeVersion(h, contract)} · ${formatDate(h.updatedAt) ?? "—"}`}
                     active={showChanges && (baseIndex ?? history.length - 1) === i}
                     actionLabel="Compare"
                     onClick={() => compare(i)}

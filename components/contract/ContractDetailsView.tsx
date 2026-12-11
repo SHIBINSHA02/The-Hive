@@ -30,6 +30,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Plus,
+  RefreshCw,
   Send,
   ShieldAlert,
   Sparkles,
@@ -37,8 +38,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Money } from "@/components/preferences/PreferencesProvider";
-import { getStage, getStatusLabel, formatDate, daysUntil, initials } from "@/components/dashboard/contractStatus";
-import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
+import { getStage, getStatusLabel, formatDate, daysUntil, initials, getContractHref } from "@/components/dashboard/contractStatus";
+import { PageShell, StickySide, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
+import LifecycleTimeline from "./LifecycleTimeline";
 
 /** A page-level action (Edit, Send for review, Delete, ...). Rendered as header buttons on larger
  *  screens and as the bottom action bar + "More" sheet on phones. */
@@ -73,11 +75,17 @@ interface ContractDetailsViewProps {
   onFinanceChange?: (finance: Financial) => void;
   tempFinance?: Financial | null;
   onRequestTerminate?: () => Promise<void>;
+  /** Active contracts: mark complete (or take it back with withdraw). Completes when both have. */
+  onRequestComplete?: (withdraw?: boolean) => Promise<void>;
+  /** Closed or active contracts the viewer can renew: opens the renew dialog. */
+  onRenew?: () => void;
   /** Where "Back" goes; defaults to the contracts list. */
   backHref?: string;
   backLabel?: string;
   /** Rendered at the top of the main column, above the tabs (e.g. the negotiation panel). */
   topContent?: React.ReactNode;
+  /** Replaces the plain Document editor tab (the negotiation page passes its versioned editor). */
+  documentTabContent?: React.ReactNode;
 }
 
 type TabKey = "overview" | "payments" | "document" | "clauses";
@@ -118,10 +126,14 @@ function ContractDetailsViewInner({
   onFinanceChange,
   tempFinance,
   onRequestTerminate,
+  onRequestComplete,
+  onRenew,
   backHref = "/dashboard/mycontracts",
   backLabel = "Back to contracts",
   topContent,
+  documentTabContent,
 }: ContractDetailsViewProps) {
+  const hasDocTab = isEditing || !!documentTabContent;
   const pathname = usePathname();
   // Sub-pages (document, conversation, risk check) hang off the contract's page, not the editor at .../negotiate.
   const basePath = pathname.replace(/\/negotiate$/, "");
@@ -130,8 +142,8 @@ function ContractDetailsViewInner({
   // The default tab (Overview; Document while editing) keeps a clean URL.
   const [activeTab, setActiveTab] = useUrlChoice<TabKey>(
     "tab",
-    isEditing ? "document" : "overview",
-    isEditing ? ["overview", "payments", "document", "clauses"] : ["overview", "payments", "clauses"],
+    hasDocTab ? "document" : "overview",
+    hasDocTab ? ["overview", "payments", "document", "clauses"] : ["overview", "payments", "clauses"],
   );
   const [logoFailed, setLogoFailed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -241,10 +253,13 @@ function ContractDetailsViewInner({
       </PageShell>
     );
 
-  const isOwner = userRoles?.isOwner;
-  const isPartyB = userRoles?.isPartyB;
-  const hasUserRequestedTermination = isOwner ? data?.ownerRequestedTermination : isPartyB ? data?.partyBRequestedTermination : false;
-  const hasOtherPartyRequestedTermination = isOwner ? data?.partyBRequestedTermination : isPartyB ? data?.ownerRequestedTermination : false;
+  // The two sides: the owner, and everyone else (Party B, or the client/contractor on the other side).
+  const isOwner = data.viewerRole ? data.viewerRole === "owner" : userRoles?.isOwner;
+  const hasUserRequestedTermination = isOwner ? data?.ownerRequestedTermination : data?.partyBRequestedTermination;
+  const hasOtherPartyRequestedTermination = isOwner ? data?.partyBRequestedTermination : data?.ownerRequestedTermination;
+  const hasUserRequestedCompletion = isOwner ? data?.ownerRequestedCompletion : data?.partyBRequestedCompletion;
+  const hasOtherPartyRequestedCompletion = isOwner ? data?.partyBRequestedCompletion : data?.ownerRequestedCompletion;
+  const otherName = data.counterpartyName || "The other party";
 
   const terminateAction: ContractAction = {
     key: "terminate",
@@ -288,7 +303,7 @@ function ContractDetailsViewInner({
   const tabs: { key: TabKey; label: string; icon: LucideIcon; count?: number }[] = [
     { key: "overview", label: "Overview", icon: LayoutList },
     { key: "payments", label: "Payments", icon: CreditCard, count: totalMilestones || undefined },
-    ...(isEditing ? [{ key: "document" as const, label: "Document", icon: FileText }] : []),
+    ...(hasDocTab ? [{ key: "document" as const, label: "Document", icon: FileText }] : []),
     { key: "clauses", label: "Clauses", icon: ListChecks, count: clauses.length || undefined },
   ];
 
@@ -361,38 +376,147 @@ function ContractDetailsViewInner({
   );
 
   /* -------------------------------- Notices -------------------------------- */
-  const notice =
-    data.contractStatus === "terminated" ? (
-      <div className="flex items-center gap-3 rounded-[1.75rem] bg-hv-red-soft px-5 py-4 text-hv-red sm:px-6">
-        <ShieldAlert className="size-5 shrink-0" />
-        <p className="text-[15px]">This contract has been terminated. No further changes can be made.</p>
-      </div>
-    ) : data.contractStatus === "active" && onRequestTerminate ? (
-      <div className="flex flex-col gap-4 rounded-[1.75rem] bg-hv-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p className="text-[15px] text-hv-body">
-          {hasUserRequestedTermination
-            ? "You asked to end this contract. Waiting for the other party to agree."
-            : hasOtherPartyRequestedTermination
-              ? "The other party wants to end this contract."
-              : "Either party can ask to end this contract. It ends when both agree."}
-        </p>
-        {hasUserRequestedTermination ? (
-          <span className="text-sm font-medium text-hv-sub">Pending</span>
+  const closed = data.contractStatus === "terminated" || data.contractStatus === "completed";
+  const allPaid = totalMilestones > 0 && paidMilestonesCount === totalMilestones;
+  const latestRenewal = data.renewedTo?.[data.renewedTo.length - 1];
+  const pill = (tone: "line" | "ink" | "green" | "red") =>
+    `inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-medium transition-colors disabled:opacity-50 ${focusRing} ${
+      tone === "ink"
+        ? "bg-hv-brand text-white hover:bg-hv-brand-deep"
+        : tone === "green"
+          ? "bg-hv-green text-white hover:opacity-90"
+          : tone === "red"
+            ? "bg-hv-red text-white hover:opacity-90"
+            : "text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:bg-hv-chip"
+    }`;
+
+  const completeAction: ContractAction = {
+    key: "complete",
+    label: hasOtherPartyRequestedCompletion ? "Confirm completion" : "Mark as completed",
+    icon: CheckCircle2,
+    onClick: () => onRequestComplete?.(),
+    confirm: {
+      title: hasOtherPartyRequestedCompletion ? "Confirm the contract is complete?" : "Mark this contract as completed?",
+      body: hasOtherPartyRequestedCompletion
+        ? `${otherName} marked the work complete. Once you confirm, the contract is closed as completed and can't be changed.`
+        : `${otherName} will be asked to confirm. Once you both have, the contract is closed as completed and can't be changed.`,
+      confirmLabel: hasOtherPartyRequestedCompletion ? "Confirm completion" : "Mark as completed",
+    },
+  };
+
+  const renewalNote = latestRenewal ? (
+    <Link href={getContractHref(latestRenewal.id, latestRenewal.status)} className={`inline-flex items-center gap-1 font-medium text-hv-brand hover:underline ${focusRing}`}>
+      Renewed as a new contract ({getStatusLabel(latestRenewal.status).toLowerCase()}) <ArrowUpRight className="size-3.5" />
+    </Link>
+  ) : null;
+
+  const notice = closed ? (
+    <div
+      className={`flex flex-col gap-4 rounded-[1.75rem] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 ${
+        data.contractStatus === "terminated" ? "bg-hv-red-soft" : "bg-hv-green-soft"
+      }`}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        {data.contractStatus === "terminated" ? (
+          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-hv-red" />
         ) : (
-          <button
-            type="button"
-            onClick={() => runAction(terminateAction)}
-            className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${focusRing} ${
-              hasOtherPartyRequestedTermination
-                ? "bg-hv-red text-white hover:opacity-90"
-                : "text-hv-red shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:bg-hv-red-soft"
-            }`}
-          >
-            {terminateAction.label}
-          </button>
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-hv-green" />
         )}
+        <div className="min-w-0 text-[15px]">
+          <p className={`font-medium ${data.contractStatus === "terminated" ? "text-hv-red" : "text-hv-green"}`}>
+            {data.exit
+              ? `${data.exit.by === (isOwner ? "owner" : "partyB") ? "You" : otherName} exited the deal`
+              : data.contractStatus === "terminated"
+                ? "Terminated"
+                : "Completed"}
+            {(data.contractStatus === "terminated" ? data.terminatedAt : data.completedAt) &&
+              ` on ${formatDate(data.contractStatus === "terminated" ? data.terminatedAt : data.completedAt)}`}
+          </p>
+          {data.exit?.reason && <p className="mt-0.5 text-hv-body">Reason: “{data.exit.reason}”</p>}
+          <p className="mt-0.5 text-hv-body">
+            This contract is closed and kept as a record.{" "}
+            {renewalNote ?? (data.canRenew ? "To work together again, renew it as a new contract." : "")}
+          </p>
+        </div>
       </div>
-    ) : null;
+      {data.canRenew && onRenew && !latestRenewal && (
+        <button type="button" onClick={onRenew} className={pill("ink")}>
+          Renew contract
+        </button>
+      )}
+    </div>
+  ) : data.contractStatus === "active" && (onRequestTerminate || onRequestComplete) ? (
+    <div className="divide-y divide-hv-line rounded-[1.75rem] bg-hv-card">
+      {onRequestComplete && (
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex min-w-0 items-start gap-3">
+            <CheckCircle2 className={`mt-0.5 size-5 shrink-0 ${hasUserRequestedCompletion || hasOtherPartyRequestedCompletion ? "text-hv-green" : "text-hv-muted"}`} />
+            <p className="text-[15px] text-hv-body">
+              {hasUserRequestedCompletion
+                ? `You marked the work complete. Waiting for ${otherName} to confirm.`
+                : hasOtherPartyRequestedCompletion
+                  ? `${otherName} marked the work complete. Confirm to close the contract.`
+                  : allPaid
+                    ? "Every payment is made. When the work is done, mark the contract as completed."
+                    : "When the work is done, either of you can mark the contract as completed. It closes when both confirm."}
+            </p>
+          </div>
+          {hasUserRequestedCompletion ? (
+            <button type="button" onClick={() => onRequestComplete(true)} className={pill("line")}>
+              Undo
+            </button>
+          ) : (
+            <button type="button" onClick={() => runAction(completeAction)} className={pill(hasOtherPartyRequestedCompletion ? "green" : allPaid ? "ink" : "line")}>
+              {completeAction.label}
+            </button>
+          )}
+        </div>
+      )}
+      {onRequestTerminate && (
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex min-w-0 items-start gap-3">
+            <ShieldAlert className={`mt-0.5 size-5 shrink-0 ${hasUserRequestedTermination || hasOtherPartyRequestedTermination ? "text-hv-red" : "text-hv-muted"}`} />
+            <p className="text-[15px] text-hv-body">
+              {hasUserRequestedTermination
+                ? `You asked to end this contract early. Waiting for ${otherName} to agree.`
+                : hasOtherPartyRequestedTermination
+                  ? `${otherName} wants to end this contract early.`
+                  : "Need to stop before the work is done? Either party can ask to end it. It ends when both agree."}
+            </p>
+          </div>
+          {hasUserRequestedTermination ? (
+            <span className="text-sm font-medium text-hv-sub">Pending</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => runAction(terminateAction)}
+              className={`${pill(hasOtherPartyRequestedTermination ? "red" : "line")} ${hasOtherPartyRequestedTermination ? "" : "!text-hv-red"}`}
+            >
+              {terminateAction.label}
+            </button>
+          )}
+        </div>
+      )}
+      {renewalNote && <p className="px-5 py-3 text-sm sm:px-6">{renewalNote}</p>}
+    </div>
+  ) : null;
+
+  // A renewal says so at the top, with a link back to the contract it renews.
+  const renewalBanner = data.renewedFrom ? (
+    <Link
+      href={getContractHref(data.renewedFrom.id, data.renewedFrom.status)}
+      className={`flex items-center gap-3 rounded-[1.75rem] bg-hv-brand-soft px-5 py-3.5 text-[15px] transition-colors hover:bg-hv-brand-soft/70 sm:px-6 ${focusRing}`}
+    >
+      <RefreshCw className="size-4 shrink-0 text-hv-brand" />
+      <span className="min-w-0 flex-1 text-hv-body">
+        Renewal of <span className="font-medium text-hv-ink">{data.renewedFrom.title}</span>{" "}
+        <span className="text-hv-sub">
+          ({getStatusLabel(data.renewedFrom.status).toLowerCase()}, {formatDate(data.renewedFrom.startDate)} – {formatDate(data.renewedFrom.deadline)})
+        </span>
+      </span>
+      <ArrowUpRight className="size-4 shrink-0 text-hv-brand" />
+    </Link>
+  ) : null;
 
   /* -------------------------------- Details -------------------------------- */
   // Same card everywhere: under the title below xl, in the sidebar on xl.
@@ -516,11 +640,13 @@ function ContractDetailsViewInner({
 
   /* -------------------------------- Sidebar -------------------------------- */
   const sidebar = (
-    <aside className="hidden flex-col gap-6 xl:flex xl:max-h-full xl:self-start xl:overflow-y-auto">
+    <StickySide className="hidden flex-col gap-6 xl:sticky xl:flex">
       {detailsCard("")}
 
       {toolList("")}
-    </aside>
+
+      <LifecycleTimeline contract={data} />
+    </StickySide>
   );
 
   /* ---------------------------------- Tabs --------------------------------- */
@@ -792,7 +918,7 @@ function ContractDetailsViewInner({
 
   // Only the negotiation editor has a Document tab (to edit the text); otherwise the document has its own page.
   const documentTab = (
-    <section className="flex flex-col p-5 sm:p-6 xl:h-full">
+    <section className="flex flex-col p-5 sm:p-6">
       <h2 className={heading}>Edit document</h2>
       <textarea
         value={editContent}
@@ -825,16 +951,20 @@ function ContractDetailsViewInner({
 
   /* --------------------------------- Render -------------------------------- */
   return (
-    <PageShell fill>
+    <PageShell>
       {header}
 
-      <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[minmax(0,1fr)] ${fillMin}`}>
-        <div className="min-w-0 space-y-4 sm:space-y-6 xl:flex xl:min-h-0 xl:flex-col">
+      {/* The page scrolls as a whole; on wide screens the right column stays pinned beside it. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
+          {renewalBanner}
           {notice}
           {topContent}
           {detailsDropdown}
           {toolList("xl:hidden")}
 
+          {/* Pinned strip in the page colour, so scrolled content never shows beside the tabs. */}
+          <div className="xl:sticky xl:-top-8 xl:z-20 xl:-my-3 xl:py-3" style={{ backgroundColor: "var(--hv-chip)" }}>
           <div
             role="tablist"
             aria-label="Contract sections"
@@ -856,12 +986,13 @@ function ContractDetailsViewInner({
                     selected ? "bg-hv-ink text-white" : "text-hv-sub hover:bg-hv-chip hover:text-hv-ink"
                   }`}
                 >
-                  <Icon className={`size-4 shrink-0 ${selected ? "" : "text-hv-muted"} hidden min-[380px]:block sm:hidden`} />
+                  <Icon className={`size-4 shrink-0 ${selected ? "" : "text-hv-muted"} hidden sm:hidden ${tabs.length > 3 ? "" : "min-[380px]:block"}`} />
                   <span className="truncate">{t.label}</span>
                   {t.count !== undefined && <span className={`tabular-nums ${selected ? "text-white/60" : "text-hv-muted"}`}>{t.count}</span>}
                 </button>
               );
             })}
+          </div>
           </div>
 
           {/* One panel for every tab: same size whichever tab is open; long content scrolls inside it. */}
@@ -869,13 +1000,16 @@ function ContractDetailsViewInner({
             role="tabpanel"
             id={`panel-${activeTab}`}
             aria-labelledby={`tab-${activeTab}`}
-            className="rounded-[1.75rem] bg-hv-card xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+            className="min-h-80 rounded-[1.75rem] bg-hv-card"
           >
             {activeTab === "overview" && overviewTab}
             {activeTab === "payments" && (isEditing ? paymentsEditor : paymentsView)}
-            {activeTab === "document" && documentTab}
+            {activeTab === "document" && (documentTabContent ?? documentTab)}
             {activeTab === "clauses" && clausesTab}
           </div>
+
+          {/* Below xl the sidebar is hidden: the history goes under the tabs. */}
+          <LifecycleTimeline contract={data} className="xl:hidden" />
         </div>
 
         {sidebar}
@@ -1086,6 +1220,7 @@ function ContractDetailsViewInner({
 }
 
 /* --------------------------------- Pieces --------------------------------- */
+
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (

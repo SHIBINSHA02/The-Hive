@@ -103,6 +103,10 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
 
   console.log("DEBUG: role calculation:", { isClient, isContractor, isOwner, isPartyB });
 
+  // Drafts belong to their owner alone, even when the other party's email is already filled in
+  // (e.g. a renewal saved as a draft).
+  if (!isOwner && (contract as { contractStatus?: string }).contractStatus === "draft") return null;
+
   // 4. Assign the correct role and sender ID
   let role: "client" | "contractor" | "owner" | "partyB";
   let senderProfileId = "";

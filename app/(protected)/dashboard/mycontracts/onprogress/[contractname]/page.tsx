@@ -4,7 +4,9 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { RefreshCcw } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
+import RenewDialog from "@/components/contract/RenewDialog";
 import { useToast } from "@/components/contract/ui";
+import { getContractHref } from "@/components/dashboard/contractStatus";
 import { Contract, Financial } from "@/types/contract";
 
 export default function OnProgressContractPage() {
@@ -17,25 +19,22 @@ export default function OnProgressContractPage() {
   const [userRoles, setUserRoles] = useState<{ isClient: boolean; isContractor: boolean; isOwner: boolean; isPartyB: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [isRenewing, setIsRenewing] = useState(false);
+  const [renewOpen, setRenewOpen] = useState(false);
   const { toast, showToast } = useToast();
 
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/contracts/${contractId}`, {
-        method: "GET",
-        cache: "no-store"
-      });
-
+      const res = await fetch(`/api/contracts/${contractId}`, { method: "GET", cache: "no-store" });
       if (!res.ok) throw new Error("Failed to fetch contract");
-
       const json = await res.json();
       setData(json.contract);
       setFinance(json.finance ?? null);
       setUserRoles(json.userRoles ?? null);
+      return json.contract as Contract;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -50,51 +49,35 @@ export default function OnProgressContractPage() {
       const res = await fetch(`/api/contracts/${contractId}/finance/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ milestoneIndex })
+        body: JSON.stringify({ milestoneIndex }),
       });
-      
       if (!res.ok) throw new Error("Payment update failed");
-      
-      const updated = await res.json();
-      setFinance(updated);
+      setFinance(await res.json());
       showToast("success", "Marked as paid.");
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Something went wrong.");
     }
   };
 
-  const handleRequestTermination = async () => {
+  // Termination and completion are mutual: the contract closes once both sides have asked.
+  const mutualRequest = async (kind: "termination" | "completion", withdraw = false) => {
     try {
-      const res = await fetch(`/api/contracts/${contractId}/request-termination`, {
-        method: "POST"
+      const res = await fetch(`/api/contracts/${contractId}/request-${kind}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(withdraw ? { withdraw: true } : {}),
       });
-      if (!res.ok) throw new Error("Failed to request termination");
-      
-      await fetchData(); // Refresh data to get latest status
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
-    }
-  };
-
-  const handleRenew = async () => {
-    try {
-      setIsRenewing(true);
-      const res = await fetch(`/api/contracts/${contractId}/renew`, {
-        method: "POST"
-      });
-
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to renew contract");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Something went wrong.");
+      const updated = await fetchData();
+      if (updated && updated.contractStatus !== "active") {
+        showToast("success", updated.contractStatus === "completed" ? "Contract completed." : "Contract ended.");
+        router.replace(getContractHref(updated._id ?? contractId, updated.contractStatus));
+      } else {
+        showToast("success", withdraw ? "Request taken back." : "Request sent. Waiting for the other party.");
       }
-
-      const newContract = await res.json();
-      showToast("success", "Renewed. Opening your new draft…");
-      router.push(`/dashboard/mycontracts/draft/${encodeURIComponent(newContract._id)}`);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setIsRenewing(false);
     }
   };
 
@@ -108,27 +91,26 @@ export default function OnProgressContractPage() {
         loading={loading}
         error={error}
         onPayMilestone={handlePayMilestone}
-        onRequestTerminate={handleRequestTermination}
+        onRequestTerminate={() => mutualRequest("termination")}
+        onRequestComplete={(withdraw) => mutualRequest("completion", withdraw)}
+        onRenew={() => setRenewOpen(true)}
         actions={
-          userRoles?.isOwner
-            ? [
-                {
-                  key: "renew",
-                  label: "Renew contract",
-                  icon: RefreshCcw,
-                  tone: "primary",
-                  busy: isRenewing,
-                  onClick: handleRenew,
-                  confirm: {
-                    title: "Renew this contract?",
-                    body: "A new draft is created with the same content, ready for you to edit and send.",
-                    confirmLabel: "Create renewal",
-                  },
-                },
-              ]
+          data?.canRenew
+            ? [{ key: "renew", label: "Renew contract", icon: RefreshCcw, tone: "primary", onClick: () => setRenewOpen(true) }]
             : []
         }
       />
+      {renewOpen && data && (
+        <RenewDialog
+          contract={data}
+          contractId={contractId}
+          onClose={() => setRenewOpen(false)}
+          onDone={({ id, status, message }) => {
+            showToast("success", message);
+            router.push(getContractHref(id, status));
+          }}
+        />
+      )}
       {toast}
     </>
   );

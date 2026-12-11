@@ -1,7 +1,7 @@
 // components/contract/ui.tsx
 // Shared look for the contract pages (view, negotiation editor, risk check), matching the other
 // dashboard pages (My contracts, Requests): same page shell, width, header, tiles and pill buttons.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronLeft, X } from "lucide-react";
@@ -147,5 +147,42 @@ export function BackLink({ href, label = "Back" }: { href: string; label?: strin
       <span aria-hidden="true" className="h-4 w-px bg-hv-line-strong" />
       {label}
     </Link>
+  );
+}
+
+/**
+ * The right-hand column on wide screens. It scrolls with the page; once its own end is in view it
+ * stays there (sticky) while the longer left side keeps scrolling. When it fits on screen it simply
+ * stays pinned at the top. No inner scrollbar: the sticky offset is worked out from its height.
+ */
+export function StickySide({ className, children }: { className: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    // Sticky offsets are measured inside the scrolling area (the app's <main>), not the window.
+    const scroller = (el?.closest("#app-main") as HTMLElement | null) ?? document.documentElement;
+    if (!el) return;
+    const GAP = 12; // px between the column and the top / bottom edge
+    const update = () => {
+      const padTop = parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+      const visible = scroller === document.documentElement ? window.innerHeight : scroller.clientHeight;
+      // Fits: pin to the top. Too tall: pin so its bottom sits GAP above the bottom edge.
+      const top = Math.min(GAP, visible - padTop - el.offsetHeight - GAP);
+      el.style.top = `${top}px`;
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    ro.observe(scroller);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return (
+    <aside ref={ref} className={className}>
+      {children}
+    </aside>
   );
 }

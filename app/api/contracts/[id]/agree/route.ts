@@ -3,99 +3,60 @@ import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
 import { getContractAndRole } from "@/lib/contractAuth";
-import User from "@/db/models/User";
-import { generateUserNotifications } from "@/lib/notificationService";
+import { appendVersion } from "@/lib/contractVersions";
+import { canDo, sideOf, transition } from "@/lib/contractLifecycle";
+import { notifyParties } from "@/lib/contractNotify";
 
 /**
  * POST /api/contracts/[id]/agree
- * ----------------------------
- * This route allows a party to agree to the current contract content.
- * When BOTH parties agree, the status automatically moves to "locked".
+ * Approves the current version. When both sides have approved the same version the contract
+ * becomes active, and that final text is saved as an "accepted" version.
  */
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
     const { userId: clerkId } = await auth();
-
-    if (!clerkId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (!clerkId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const authResult = await getContractAndRole(id, clerkId);
-    if (!authResult) {
-      return NextResponse.json({ error: "Contract not found or access denied" }, { status: 404 });
-    }
+    if (!authResult) return NextResponse.json({ error: "Contract not found or access denied" }, { status: 404 });
 
-    const { role } = authResult;
     await connectDB();
-    const contractDoc = await Contract.findById(authResult.contract._id);
+    const doc = await Contract.findById(authResult.contract._id);
+    if (!doc) return NextResponse.json({ error: "Contract not found" }, { status: 404 });
 
-    if (!contractDoc) {
-      return NextResponse.json({ error: "Contract not found" }, { status: 404 });
+    const side = sideOf(authResult.role);
+    const allowed = canDo(doc, "approve", side);
+    if (!allowed.ok) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
+
+    if (side === "owner") doc.ownerAgreed = true;
+    else doc.partyBAgreed = true;
+    transition(doc as never, "approve", clerkId);
+
+    if (doc.ownerAgreed && doc.partyBAgreed) {
+      doc.ownerSigned = true;
+      doc.partyBSigned = true;
+      doc.progress = 100; // finalized for execution (unchanged from before)
+      doc.versionHistory = appendVersion(
+        doc.versionHistory as never,
+        doc.contractContent || "",
+        { content: doc.contractContent || "", updatedBy: "SYSTEM_AGREEMENT", action: "accepted" },
+        (doc as unknown as { createdAt?: Date }).createdAt
+      ) as never;
+      transition(doc as never, "activate", "system", { to: "active", note: "Both parties approved the same version." });
     }
 
-    // Only allow agreement if not already locked/active
-    const validStatuses = ["sent_for_review", "in_negotiation"];
-    if (!validStatuses.includes(contractDoc.contractStatus)) {
-      return NextResponse.json(
-        { error: `Cannot agree to contract in ${contractDoc.contractStatus} state.` },
-        { status: 400 }
-      );
-    }
-
-    if (role === "owner") {
-      contractDoc.ownerAgreed = true;
-    } else if (role === "partyB" || role === "client" || role === "contractor") {
-      contractDoc.partyBAgreed = true;
-    } else {
-      return NextResponse.json({ error: "Unauthorized role for agreement" }, { status: 403 });
-    }
-
-    // ==========================================
-    // THE FIX: State Machine Transition
-    // ==========================================
-    // If both parties have now agreed, activate the contract (In Progress).
-    if (contractDoc.ownerAgreed && contractDoc.partyBAgreed) {
-      contractDoc.contractStatus = "active";
-      contractDoc.ownerSigned = true;
-      contractDoc.partyBSigned = true;
-      contractDoc.progress = 100; // Finalized for execution
-      
-      // SAVE THE FINAL AGREED VERSION SNAPSHOT
-      contractDoc.versionHistory.push({
-        updatedBy: "SYSTEM_AGREEMENT",
-        updatedAt: new Date(),
-        contentSnapshot: contractDoc.contractContent || "",
-        action: "accepted"
-      });
-    }
-
-    await contractDoc.save();
-
-    // TRIGGER NOTIFICATIONS
-    try {
-        const ownerDoc = await User.findOne({ clerkId: contractDoc.ownerId });
-        if (ownerDoc) await generateUserNotifications(ownerDoc._id as any);
-        
-        if (contractDoc.partyB_ClerkId) {
-            const partyBDoc = await User.findOne({ clerkId: contractDoc.partyB_ClerkId });
-            if (partyBDoc) await generateUserNotifications(partyBDoc._id as any);
-        }
-    } catch (err) {
-        console.error("Failed to trigger notifications after agreement", err);
-    }
+    await doc.save();
+    await notifyParties(doc);
 
     return NextResponse.json({
       success: true,
-      message: "Agreement recorded successfully.",
-      status: contractDoc.contractStatus,
-      ownerAgreed: contractDoc.ownerAgreed,
-      partyBAgreed: contractDoc.partyBAgreed,
+      status: doc.contractStatus,
+      ownerAgreed: doc.ownerAgreed,
+      partyBAgreed: doc.partyBAgreed,
+      message: doc.contractStatus === "active" ? "Both parties approved. The contract is now active." : "Approved. Waiting for the other party.",
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Agree Contract Error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

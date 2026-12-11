@@ -2,96 +2,79 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
-import User from "@/db/models/User";
 import { getContractAndRole } from "@/lib/contractAuth";
-import { generateUserNotifications } from "@/lib/notificationService";
+import { appendVersion, normalizeVersions } from "@/lib/contractVersions";
+import { canDo, otherSide, sideOf, transition } from "@/lib/contractLifecycle";
+import { notifyParties } from "@/lib/contractNotify";
 
 /**
  * POST /api/contracts/[id]/reject
- * ----------------------------
- * This route allows a party to "reject" the current proposal or withdraw agreement.
- * It resets agreement flags, toggles the turn if needed, and records a rejection in history.
+ * Two cases:
+ *   - On your turn, with a proposal from the other side: the text goes back to the version before
+ *     it (as a new "reverted" version, so nothing is lost) and it's their turn again.
+ *   - Otherwise (e.g. you approved and changed your mind): your approval is withdrawn and you get
+ *     the turn so you can edit.
+ * Both approvals are cleared either way; a locked contract goes back to negotiation.
  */
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
     const { userId: clerkId } = await auth();
-
-    if (!clerkId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (!clerkId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const authResult = await getContractAndRole(id, clerkId);
-    if (!authResult) {
-      return NextResponse.json({ error: "Contract not found or access denied" }, { status: 404 });
-    }
+    if (!authResult) return NextResponse.json({ error: "Contract not found or access denied" }, { status: 404 });
 
-    const { role } = authResult;
     await connectDB();
-    const contractDoc = await Contract.findById(authResult.contract._id);
+    const doc = await Contract.findById(authResult.contract._id);
+    if (!doc) return NextResponse.json({ error: "Contract not found" }, { status: 404 });
 
-    if (!contractDoc) {
-      return NextResponse.json({ error: "Contract not found" }, { status: 404 });
+    const side = sideOf(authResult.role);
+    const allowed = canDo(doc, "reject", side);
+    if (!allowed.ok) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
+
+    doc.ownerSigned = false;
+    doc.partyBSigned = false;
+
+    const createdAt = (doc as unknown as { createdAt?: Date }).createdAt;
+    const versions = normalizeVersions(doc.versionHistory as never, doc.contractContent || "", createdAt);
+    const latest = versions[versions.length - 1];
+    const parent = versions[versions.length - 2];
+    const isMyTurn = doc.currentTurn === side;
+    const nextStatus = doc.contractStatus === "locked" ? "in_negotiation" : doc.contractStatus;
+
+    let message: string;
+    if (isMyTurn && latest?.action === "proposed_edit" && latest.updatedBy !== clerkId && parent) {
+      doc.contractContent = parent.content;
+      doc.versionHistory = appendVersion(
+        doc.versionHistory as never,
+        latest.content,
+        { content: parent.content, updatedBy: clerkId, action: "reverted", message: `Rejected the changes in version ${latest.revision}` },
+        createdAt
+      ) as never;
+      // Restoring the earlier version means standing behind it: it counts as the rejecter's approval.
+      doc.ownerAgreed = side === "owner";
+      doc.partyBAgreed = side === "partyB";
+      doc.currentTurn = otherSide(side);
+      transition(doc as never, "reject", clerkId, {
+        to: nextStatus as never,
+        note: `Rejected version ${latest.revision}; the text is back to version ${parent.revision}.`,
+      });
+      message = `Changes rejected. The text is back to version ${parent.revision} and it's their turn.`;
+    } else {
+      // Only my approval is taken back; the other side's stays.
+      if (side === "owner") doc.ownerAgreed = false;
+      else doc.partyBAgreed = false;
+      doc.currentTurn = side;
+      transition(doc as never, "withdraw_approval", clerkId, { to: nextStatus as never });
+      message = "Approval withdrawn. It's your turn: edit the text or approve again.";
     }
 
-    // Protection: Active or Completed contracts cannot be rejected this way
-    if (["active", "completed"].includes(contractDoc.contractStatus)) {
-      return NextResponse.json(
-        { error: `Cannot reject contract in ${contractDoc.contractStatus} state.` },
-        { status: 400 }
-      );
-    }
+    await doc.save();
+    await notifyParties(doc);
 
-    // Reset agreement flags
-    contractDoc.ownerAgreed = false;
-    contractDoc.partyBAgreed = false;
-    contractDoc.ownerSigned = false;
-    contractDoc.partyBSigned = false;
-
-    // Shift turn to the person who rejected (so they can immediately make changes/notes)
-    // Or shift it to the OTHER person? 
-    // Usually, if I reject, I want to say WHY and maybe edit.
-    // If it's NOT my turn and I reject, I'm pulling the turn back.
-    contractDoc.currentTurn = role === "owner" ? "owner" : "partyB";
-
-    // Revert status if it was locked
-    if (contractDoc.contractStatus === "locked") {
-      contractDoc.contractStatus = "in_negotiation";
-    }
-
-    // Record the rejection in history
-    contractDoc.versionHistory.push({
-      updatedBy: clerkId,
-      updatedAt: new Date(),
-      contentSnapshot: contractDoc.contractContent || "",
-      action: "reverted" 
-    });
-
-    await contractDoc.save();
-
-    // TRIGGER NOTIFICATIONS
-    try {
-        const ownerDoc = await User.findOne({ clerkId: contractDoc.ownerId });
-        if (ownerDoc) await generateUserNotifications(ownerDoc._id as any);
-        
-        if (contractDoc.partyB_ClerkId) {
-            const partyBDoc = await User.findOne({ clerkId: contractDoc.partyB_ClerkId });
-            if (partyBDoc) await generateUserNotifications(partyBDoc._id as any);
-        }
-    } catch (err) {
-        console.error("Failed to trigger notifications after rejection", err);
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: "Proposal rejected and agreement rescinded. It is now your turn.",
-      status: contractDoc.contractStatus,
-      currentTurn: contractDoc.currentTurn,
-    });
-  } catch (error: any) {
+    return NextResponse.json({ success: true, message, status: doc.contractStatus, currentTurn: doc.currentTurn });
+  } catch (error) {
     console.error("Reject Contract Action Error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

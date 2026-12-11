@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, RefreshCw } from "lucide-react";
 import { Contract } from "@/types/contract";
 import { getContractHref, formatDate, initials, escapeHtml } from "./contractStatus";
 
@@ -55,6 +55,12 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
   const description = contract.description || contract.summary || "";
   const role = contract.viewerRole ? ROLE_LABELS[contract.viewerRole] ?? contract.viewerRole : null;
   const title = contract.contractTitle || "Untitled contract";
+  // Renewals are separate contracts; tag them so the old and new term are easy to tell apart.
+  const renewalTag = contract.isRenewal ? (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-hv-brand-soft px-2 py-0.5 text-xs font-medium text-hv-brand">
+      <RefreshCw className="size-3" /> Renewal
+    </span>
+  ) : null;
   const sameName = (a?: string, b?: string) =>
     (a ?? "").replace(/\(.*?\)/g, "").trim().toLowerCase() === (b ?? "").replace(/\(.*?\)/g, "").trim().toLowerCase();
   const otherParty =
@@ -144,9 +150,12 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
           <Link href={href} className={`block truncate text-lg font-medium tracking-[-0.02em] text-hv-ink ${stretched}`}>
             {title}
           </Link>
-          <p className="mt-0.5 truncate text-sm text-hv-sub">
-            {company}
-            {role ? ` · You are ${role}` : ""}
+          <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-hv-sub">
+            {renewalTag}
+            <span className="truncate">
+              {company}
+              {role ? ` · You are ${role}` : ""}
+            </span>
           </p>
         </div>
         <div className="hidden md:block">
@@ -169,6 +178,7 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="truncate text-[15px] font-medium text-hv-ink">{company}</p>
           {role && <p className="truncate text-sm text-hv-sub">You are {role}</p>}
+          {renewalTag && <div className="mt-1.5">{renewalTag}</div>}
         </div>
         {downloadButton}
       </div>

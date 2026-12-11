@@ -5,11 +5,16 @@ import { getGeminiEmbedding } from "@/lib/gemini";
 
 // --- NEW: Interface for Version History Objects ---
 // This defines the shape of a single edit snapshot.
+// Each entry is one version of the contract text (see lib/contractVersions.ts): `contentSnapshot` is the
+// whole document AFTER the change. Entries without `revision` are older ones that stored the text
+// before an edit; normalizeVersions() reads both.
 export interface IVersionSnapshot {
+  revision?: number;
   updatedBy: string;
   updatedAt: Date;
   contentSnapshot: string;
-  action: "proposed_edit" | "reverted" | "accepted";
+  action: "created" | "proposed_edit" | "reverted" | "accepted" | "edited" | "renewed";
+  message?: string;
 }
 
 export interface IContract extends Document {
@@ -56,6 +61,31 @@ export interface IContract extends Document {
   // --- NEW: Mutual Termination Fields ---
   ownerRequestedTermination: boolean;
   partyBRequestedTermination: boolean;
+  // Who Party B was before a termination unlinked them, so the contract can be renewed with them.
+  previousPartyB_Email?: string;
+  previousPartyB_ClerkId?: string;
+  terminatedAt?: Date;
+
+  // --- Lifecycle (see lib/contractLifecycle.ts) ---
+  /** Every status change: who, when, from what to what. */
+  lifecycle: ILifecycleEntry[];
+  /** Mutual completion, like mutual termination. */
+  ownerRequestedCompletion: boolean;
+  partyBRequestedCompletion: boolean;
+  completedAt?: Date;
+  /** Renewals: a renewal is a new contract linked to the one it renews. */
+  renewedFrom?: mongoose.Types.ObjectId;
+  renewedTo: mongoose.Types.ObjectId[];
+}
+
+export interface ILifecycleEntry {
+  type: string;
+  at: Date;
+  by: string;
+  from?: string;
+  to?: string;
+  note?: string;
+  ref?: mongoose.Types.ObjectId;
 }
 
 const ContractSchema = new Schema<IContract>(
@@ -103,10 +133,12 @@ const ContractSchema = new Schema<IContract>(
     // The ledger of changes. Prevents Party B from deleting data without Party A noticing.
     versionHistory: [
       {
-        updatedBy: { type: String }, 
-        updatedAt: { type: Date, default: Date.now }, 
-        contentSnapshot: { type: String }, 
-        action: { type: String, enum: ["proposed_edit", "reverted", "accepted"] } 
+        revision: { type: Number },
+        updatedBy: { type: String },
+        updatedAt: { type: Date, default: Date.now },
+        contentSnapshot: { type: String },
+        action: { type: String, enum: ["created", "proposed_edit", "reverted", "accepted", "edited", "renewed"] },
+        message: { type: String, maxlength: 500 },
       }
     ],
 
@@ -127,6 +159,27 @@ const ContractSchema = new Schema<IContract>(
     // --- NEW: Mutual Termination Fields ---
     ownerRequestedTermination: { type: Boolean, default: false },
     partyBRequestedTermination: { type: Boolean, default: false },
+    previousPartyB_Email: { type: String, trim: true },
+    previousPartyB_ClerkId: { type: String },
+    terminatedAt: { type: Date },
+
+    lifecycle: [
+      {
+        _id: false,
+        type: { type: String, required: true },
+        at: { type: Date, default: Date.now },
+        by: { type: String },
+        from: { type: String },
+        to: { type: String },
+        note: { type: String, maxlength: 500 },
+        ref: { type: Schema.Types.ObjectId, ref: "Contract" },
+      },
+    ],
+    ownerRequestedCompletion: { type: Boolean, default: false },
+    partyBRequestedCompletion: { type: Boolean, default: false },
+    completedAt: { type: Date },
+    renewedFrom: { type: Schema.Types.ObjectId, ref: "Contract" },
+    renewedTo: { type: [{ type: Schema.Types.ObjectId, ref: "Contract" }], default: [] },
   },
   { timestamps: true }
 );

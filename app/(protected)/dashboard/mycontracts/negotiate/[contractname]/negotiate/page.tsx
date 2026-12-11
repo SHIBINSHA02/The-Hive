@@ -3,11 +3,13 @@
 // panel above the tabs and a small toast for results.
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState, useCallback, useMemo } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, AlertTriangle, X } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
 import NegotiationControls from "./_components/NegotiationControls";
+import NegotiationDocument, { versionsOf } from "./_components/NegotiationDocument";
+import { diffText } from "@/lib/contractVersions";
 import { Contract, Financial } from "@/types/contract";
 
 type Toast = { kind: "success" | "error"; message: string } | null;
@@ -33,6 +35,12 @@ export default function NegotiationPage() {
   const [isAgreeing, setIsAgreeing] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [isTerminating, setIsTerminating] = useState(false);
+  const [note, setNote] = useState("");
+  // Bumped to reopen the Document tab on its Changes view ("See changes" in the panel).
+  const [docKey, setDocKey] = useState(0);
+  // View the Document tab opens on after a remount (undefined = whatever needs attention).
+  const [docMode, setDocMode] = useState<"changes" | "edit" | "history" | undefined>(undefined);
+  const searchParams = useSearchParams();
 
   const fetchData = useCallback(async () => {
     try {
@@ -70,12 +78,15 @@ export default function NegotiationPage() {
       const res = await fetch(`/api/contracts/${contractId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contractContent: editContent, finance: localFinance }),
+        body: JSON.stringify({ contractContent: editContent, finance: localFinance, message: note }),
       });
       if (!res.ok) throw new Error("Failed to propose changes");
 
       // Reload to pick up the turn change and cleared agreement flags.
+      setNote("");
       await fetchData();
+      setDocMode(undefined);
+      setDocKey((k) => k + 1);
       setToast({ kind: "success", message: "Changes sent. It's now the other party's turn." });
     } catch (err: unknown) {
       setToast({ kind: "error", message: errorText(err) });
@@ -113,6 +124,8 @@ export default function NegotiationPage() {
 
       const json = await res.json();
       await fetchData();
+      setDocMode(undefined);
+      setDocKey((k) => k + 1);
       setToast({ kind: "success", message: json.message || "Proposal rejected." });
     } catch (err: unknown) {
       setToast({ kind: "error", message: errorText(err) });
@@ -125,18 +138,22 @@ export default function NegotiationPage() {
     if (!data) return;
     setEditContent(data.contractContent || "");
     setLocalFinance(finance);
+    setNote("");
     setToast({ kind: "success", message: "Edits discarded." });
   };
 
-  const handleTerminate = async () => {
+  // Exit the deal (confirmed in the panel, with an optional reason), then show the closed contract.
+  const handleTerminate = async (reason: string) => {
     if (!data) return;
-    if (!confirm("End this negotiation? The other party won't be able to continue negotiating.")) return;
-
     try {
       setIsTerminating(true);
-      const res = await fetch(`/api/contracts/${contractId}/terminate`, { method: "POST" });
-      if (!res.ok) throw new Error("Failed to terminate negotiation");
-      router.push("/dashboard/mycontracts");
+      const res = await fetch(`/api/contracts/${contractId}/terminate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't exit the deal.");
+      router.push(`/dashboard/mycontracts/other/${encodeURIComponent(contractId)}`);
     } catch (err: unknown) {
       setToast({ kind: "error", message: errorText(err) });
     } finally {
@@ -148,6 +165,24 @@ export default function NegotiationPage() {
   const isMyTurn = !!data && data.currentTurn === (isOwner ? "owner" : "partyB");
   const isFinanceDirty = JSON.stringify(localFinance) !== JSON.stringify(finance);
   const isDirty = !!data && (editContent !== data.contractContent || isFinanceDirty);
+
+  const versions = useMemo(() => (data ? versionsOf(data) : []), [data]);
+  const latestStat = useMemo(
+    () => (versions.length > 1 ? diffText(versions[versions.length - 2].content, versions[versions.length - 1].content) : null),
+    [versions]
+  );
+  const draftStat = useMemo(
+    () => (data && isMyTurn && editContent !== data.contractContent ? diffText(data.contractContent || "", editContent) : null),
+    [data, isMyTurn, editContent]
+  );
+  const reviewChanges = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("tab"); // Document is the default tab here
+    router.replace(`?${params.toString()}`, { scroll: false });
+    setDocMode("changes");
+    setDocKey((k) => k + 1);
+    setTimeout(() => document.getElementById("panel-document")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
 
   return (
     <>
@@ -165,10 +200,28 @@ export default function NegotiationPage() {
         isEditing={isMyTurn}
         editContent={editContent}
         setEditContent={setEditContent}
+        documentTabContent={
+          data && (
+            <NegotiationDocument
+              key={`${docKey}-${versions.length}-${data.currentTurn}`}
+              contract={data}
+              editContent={editContent}
+              setEditContent={setEditContent}
+              isMyTurn={isMyTurn}
+              initialMode={docMode}
+            />
+          )
+        }
         topContent={
           data && (
             <NegotiationControls
               contract={data}
+              versions={versions}
+              latestStat={latestStat}
+              draftStat={draftStat}
+              note={note}
+              setNote={setNote}
+              onReviewChanges={reviewChanges}
               isDirty={isDirty}
               onPropose={handlePropose}
               onAgree={handleAgree}

@@ -1,74 +1,55 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { v4 as uuidv4 } from "uuid";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
+import { getContractAndRole } from "@/lib/contractAuth";
+import { renewContract } from "@/lib/renewContract";
+import { notifyParties } from "@/lib/contractNotify";
 import Contract from "@/db/models/Contract";
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+/**
+ * POST /api/contracts/[id]/renew
+ *   { startDate?, deadline?, partyB_Email?, message?, sendNow? }
+ * Either party, from an active, completed or terminated contract. Creates a NEW contract linked to
+ * this one (see lib/renewContract.ts); this contract keeps its status. Returns { id, status }.
+ * 409 with { existing } when a renewal is already in progress.
+ */
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    await connectDB();
     const { id } = await context.params;
-
     const { userId: clerkId } = await auth();
-    if (!clerkId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!clerkId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const found = await getContractAndRole(id, clerkId);
+    if (!found) return NextResponse.json({ error: "Contract not found" }, { status: 404 });
+
+    await connectDB();
+    const body = await req.json().catch(() => ({}));
+    const me = await currentUser();
+    const result = await renewContract(
+      found.contract._id,
+      clerkId,
+      {
+        startDate: typeof body.startDate === "string" ? body.startDate : undefined,
+        deadline: typeof body.deadline === "string" ? body.deadline : undefined,
+        partyB_Email: typeof body.partyB_Email === "string" ? body.partyB_Email : undefined,
+        message: typeof body.message === "string" ? body.message : undefined,
+        sendNow: body.sendNow === true,
+      },
+      me?.emailAddresses.map((e) => e.emailAddress) ?? [],
+      found.role === "owner" ? "owner" : "partyB"
+    );
+
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error, existing: result.existing }, { status: result.httpStatus ?? 400 });
     }
 
-    // Find the source contract
-    const sourceContract = await Contract.findById(id);
-    if (!sourceContract) {
-      return NextResponse.json({ error: "Source contract not found" }, { status: 404 });
+    if (result.contractStatus !== "draft") {
+      const created = await Contract.findById(result.id).select("ownerId partyB_ClerkId").lean();
+      if (created) await notifyParties(created);
     }
-
-    // Security check: Only the owner can renew/duplicate
-    if (sourceContract.ownerId !== clerkId) {
-      return NextResponse.json({ error: "Only the contract owner can renew it" }, { status: 403 });
-    }
-
-    // Prepare the new contract data by duplicating fields and resetting specific ones
-    const newContractData = {
-      ownerId: sourceContract.ownerId,
-      contractId: `RENEWAL-${uuidv4().slice(0, 8)}`,
-      contractTitle: `${sourceContract.contractTitle} (Renewed)`,
-      companyName: sourceContract.companyName,
-      companyLogoUrl: sourceContract.companyLogoUrl,
-      bgImageUrl: sourceContract.bgImageUrl,
-      description: sourceContract.description,
-      startDate: new Date(),
-      deadline: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // Default to +30 days
-      progress: 0,
-      client: sourceContract.client,
-      contractor: sourceContract.contractor,
-      summary: sourceContract.summary,
-      clauses: sourceContract.clauses,
-      keypoints: sourceContract.keypoints,
-      contractType: sourceContract.contractType,
-      contractContent: sourceContract.contractContent,
-      contractStatus: "draft",
-      currentTurn: "owner",
-      
-      // Reset signatures and agreement fields
-      partyB_Email: "",
-      partyB_ClerkId: "",
-      ownerSigned: false,
-      partyBSigned: false,
-      ownerAgreed: false,
-      partyBAgreed: false,
-      ownerRequestedTermination: false,
-      partyBRequestedTermination: false,
-      
-      // Clear version history
-      versionHistory: []
-    };
-
-    const newContract = await Contract.create(newContractData);
-
-    return NextResponse.json(newContract, { status: 201 });
-  } catch (err: any) {
+    return NextResponse.json(result, { status: 201 });
+  } catch (err) {
     console.error("Renewal Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to renew contract" }, { status: 500 });
+    return NextResponse.json({ error: "Couldn't renew the contract." }, { status: 500 });
   }
 }

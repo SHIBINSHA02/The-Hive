@@ -42,6 +42,65 @@ export interface Contract {
   counterpartyName?: string;
   currentTurn?: "owner" | "partyB";
   versionHistory?: { contentSnapshot: string; updatedAt: Date; updatedBy?: string; action?: string }[];
+  /** Every version of the text, oldest first; the last one is the current text (see lib/contractVersions.ts). */
+  versions?: ContractVersionView[];
+  ownerName?: string;
+  partyBName?: string;
+  /** Email of the other party to renew with (sent to the owner only, for renewable contracts). */
+  renewPartyEmail?: string | null;
+  terminatedAt?: string | null;
+  completedAt?: string | null;
+  /** Set when a party exited the deal before it started. */
+  exit?: { by: "owner" | "partyB"; reason: string | null; at: string | null } | null;
+
+  // --- Lifecycle (see lib/contractLifecycle.ts) ---
+  /** Every step in the contract's life so far, oldest first. */
+  timeline?: TimelineStep[];
+  /** The contract this one renews, and the renewals made from this one. */
+  renewedFrom?: ContractLink | null;
+  renewedTo?: ContractLink[];
+  canRenew?: boolean;
+  canDelete?: boolean;
+  ownerRequestedCompletion?: boolean;
+  partyBRequestedCompletion?: boolean;
+  /** List views: this contract renews another one / how many renewals were made from it. */
+  isRenewal?: boolean;
+  renewalCount?: number;
+}
+
+export interface ContractLink {
+  id: string;
+  title: string;
+  status: string;
+  startDate: string | null;
+  deadline: string | null;
+}
+
+export interface TimelineStep {
+  type:
+    | "created" | "renewed_from" | "send" | "withdraw" | "propose" | "reject" | "withdraw_approval" | "approve"
+    | "lock" | "sign" | "activate" | "end_negotiation" | "request_termination" | "terminate"
+    | "request_completion" | "complete" | "renew";
+  at: string | null;
+  /** Which side did it ("system" for automatic steps). */
+  by?: "owner" | "partyB" | "system";
+  from?: string;
+  to?: string;
+  note?: string;
+  /** Related contract id (the renewal / the renewed contract). */
+  ref?: string;
+}
+
+/** One version of the contract text as the contract API sends it. */
+export interface ContractVersionView {
+  revision: number;
+  /** The whole text after this change. */
+  content: string;
+  action: "created" | "proposed_edit" | "reverted" | "accepted" | "edited" | "renewed";
+  message?: string;
+  updatedAt: string | null;
+  /** Which side made it ("both" = the two parties agreed); missing if unknown. */
+  author?: "owner" | "partyB" | "both";
 }
 
 export interface FinanceMilestone {

@@ -117,6 +117,7 @@ export async function POST(req: NextRequest) {
       contractType: contractType,
       contractStatus: "draft",
       progress: 0,
+      lifecycle: [{ type: "created", at: new Date(), by: userId, to: "draft" }],
 
       // Metadata
       clauses: Object.values(selectedClauses || {}) as string[],

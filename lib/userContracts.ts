@@ -30,6 +30,9 @@ export interface UserContract {
   contractorName?: string;
   viewerRole?: ViewerRole;
   counterpartyName?: string;
+  /** Renewals: this contract renews another one / has been renewed (see lib/contractLifecycle.ts). */
+  isRenewal?: boolean;
+  renewalCount?: number;
 }
 
 /** Fields the API responses don't expose but the overview needs to work out what's pending. */
@@ -157,6 +160,8 @@ export async function getUserContracts(clerkId: string): Promise<UserContractsRe
         contractorName,
         viewerRole,
         counterpartyName,
+        isRenewal: Boolean(contract.renewedFrom),
+        renewalCount: Array.isArray(contract.renewedTo) ? contract.renewedTo.length : 0,
         state: {
           currentTurn: contract.currentTurn,
           ownerSigned: Boolean(contract.ownerSigned),

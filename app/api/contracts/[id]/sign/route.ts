@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
 import { getContractAndRole } from "@/lib/contractAuth";
+import { canDo, sideOf, transition } from "@/lib/contractLifecycle";
 
 /**
  * POST /api/contracts/[id]/sign
@@ -36,12 +37,8 @@ export async function POST(
       return NextResponse.json({ error: "Contract not found" }, { status: 404 });
     }
 
-    if (contractDoc.contractStatus !== "locked") {
-      return NextResponse.json(
-        { error: "Contract must be locked before signing." },
-        { status: 400 }
-      );
-    }
+    const allowed = canDo(contractDoc, "sign", sideOf(role));
+    if (!allowed.ok) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
 
     const nowStr = new Date().toLocaleDateString("en-US", { 
       year: 'numeric', 
@@ -69,9 +66,10 @@ export async function POST(
     contractDoc.ownerSigned = true;
     
     // Since the owner signed during locking, and Party B just signed:
+    transition(contractDoc as never, "sign", clerkId);
     if (contractDoc.ownerSigned && contractDoc.partyBSigned) {
-      contractDoc.contractStatus = "active";
       contractDoc.progress = 100;
+      transition(contractDoc as never, "activate", "system", { to: "active", note: "Both parties signed." });
     }
 
     await contractDoc.save();

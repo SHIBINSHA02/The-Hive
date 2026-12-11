@@ -51,8 +51,11 @@ export async function POST(req: Request) {
     const body = await req.json();
 
     // THE FIX: Explicitly inject the ownerId, initial status, and starting turn
+    // The client can't preset lifecycle state; a new contract always starts here.
+    for (const k of ["lifecycle", "renewedFrom", "renewedTo", "versionHistory", "ownerAgreed", "partyBAgreed", "ownerSigned", "partyBSigned", "partyB_ClerkId"]) delete body[k];
     const contract = await Contract.create({
       ...body,
+      lifecycle: [{ type: "created", at: new Date(), by: clerkId, to: "draft" }],
       ownerId: clerkId,               // <--- Stamps you as the permanent Owner
       contractStatus: "draft",        // <--- Forces the State Machine to start at Draft
       currentTurn: "owner",           // <--- Gives you the edit pen first

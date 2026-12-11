@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
 import { getContractAndRole } from "@/lib/contractAuth";
+import { canDo, sideOf, transition } from "@/lib/contractLifecycle";
 
 /**
  * POST /api/contracts/[id]/lock
@@ -36,10 +37,8 @@ export async function POST(
        return NextResponse.json({ error: "Contract not found" }, { status: 404 });
     }
 
-    // Only the owner can lock the contract
-    if (authResult.role !== "owner") {
-      return NextResponse.json({ error: "Only the contract owner can lock the contract." }, { status: 403 });
-    }
+    const allowed = canDo(contractDoc, "lock", sideOf(authResult.role));
+    if (!allowed.ok) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
 
     // Ensure the counterparty has agreed before locking (optional but good practice)
     if (!contractDoc.partyBAgreed) {
@@ -55,8 +54,8 @@ export async function POST(
     });
 
     await connectDB();
-    contractDoc.contractStatus = "locked";
     contractDoc.ownerSigned = true;
+    transition(contractDoc as never, "lock", clerkId, { to: "locked" });
 
     // Creator's locking acts as their signature
     const sigText = `DIGITALLY SIGNED by ${clerkId} (Owner) on ${nowStr}`;

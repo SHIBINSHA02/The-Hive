@@ -10,7 +10,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import { AlertTriangle, ArrowUpRight, CalendarCheck2, CreditCard, Flag, Mail, RefreshCw, Search, X } from "lucide-react";
-import { PageShell, btnLine, chip, focusRing, pageTitle, tile } from "@/components/contract/ui";
+import { PageShell, StickySide, btnLine, chip, focusRing, pageTitle, tile } from "@/components/contract/ui";
 import { formatDate, initials } from "@/components/dashboard/contractStatus";
 
 interface Item {
@@ -221,7 +221,11 @@ function Deadlines() {
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
             {/* ---------- TIMELINE ---------- */}
             <div className="min-w-0 space-y-6">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              {/* Filter and search stay pinned at the top while the list scrolls (wide screens). */}
+              <div
+                className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:sticky xl:-top-8 xl:z-20 xl:-mt-3 xl:py-3"
+                style={{ backgroundColor: "var(--hv-chip)" }}
+              >
                 <div role="group" aria-label="Show" className="flex w-full gap-1 overflow-x-auto rounded-full bg-hv-card p-1.5 [scrollbar-width:none] lg:w-auto">
                   {(
                     [
@@ -316,7 +320,8 @@ function Deadlines() {
             </div>
 
             {/* ---------- ACTIVE CONTRACTS ---------- */}
-            <aside className={tile}>
+            {/* Scrolls with the page, then stays put once its end is in view. */}
+            <StickySide className={`${tile} xl:sticky`}>
               <h2 className="text-xl font-medium tracking-[-0.03em] text-hv-ink">Active contracts</h2>
               {data.contracts.length === 0 ? (
                 <p className="mt-3 text-[15px] text-hv-sub">No contracts with payments in progress.</p>
@@ -349,7 +354,7 @@ function Deadlines() {
                   ))}
                 </ul>
               )}
-            </aside>
+            </StickySide>
           </div>
         </>
       )}
