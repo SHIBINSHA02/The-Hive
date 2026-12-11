@@ -194,7 +194,7 @@ function Deadlines() {
       ) : (
         <>
           {/* ---------- NUMBERS ---------- */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
             <Stat
               label="Overdue"
               value={t.overdueCount > 0 ? t.overdue : "Nothing"}
@@ -359,12 +359,12 @@ function Deadlines() {
 
 function Stat({ label, value, note, noteTone = "text-hv-muted" }: { label: string; value: string | null; note: string; noteTone?: string }) {
   return (
-    <div className={tile}>
-      <p className="text-[15px] text-hv-sub">{label}</p>
-      <p className={`mt-2 truncate text-[clamp(1.75rem,2.6vw,2.25rem)] font-normal leading-tight tracking-[-0.045em] tabular-nums text-hv-ink`}>
+    <div className="min-w-0 rounded-2xl bg-hv-card p-4 sm:rounded-3xl sm:p-6">
+      <p className="line-clamp-2 text-[13px] leading-snug text-hv-sub sm:text-[15px]">{label}</p>
+      <p className={`mt-1 truncate text-xl font-normal leading-tight tracking-[-0.04em] tabular-nums text-hv-ink sm:mt-2 sm:text-[clamp(1.75rem,2.6vw,2.25rem)] sm:tracking-[-0.045em]`} title={value ?? undefined}>
         {value ?? "—"}
       </p>
-      <p className={`mt-1 truncate text-sm ${noteTone}`} title={note}>
+      <p className={`mt-0.5 truncate text-xs sm:mt-1 sm:text-sm ${noteTone}`} title={note}>
         {note}
       </p>
     </div>
@@ -450,12 +450,12 @@ function Skeleton() {
   const line = "rounded-full bg-hv-chip";
   return (
     <div className="animate-pulse space-y-6" aria-busy="true" aria-label="Loading">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className={tile}>
-            <div className={`h-4 w-24 ${line}`} />
-            <div className={`mt-4 h-8 w-32 ${line}`} />
-            <div className={`mt-3 h-3 w-20 ${line}`} />
+          <div key={i} className="rounded-2xl bg-hv-card p-4 sm:rounded-3xl sm:p-6">
+            <div className={`h-4 w-20 max-w-full sm:w-24 ${line}`} />
+            <div className={`mt-3 h-6 w-24 max-w-full sm:mt-4 sm:h-8 sm:w-32 ${line}`} />
+            <div className={`mt-2 h-3 w-16 max-w-full sm:mt-3 sm:w-20 ${line}`} />
           </div>
         ))}
       </div>

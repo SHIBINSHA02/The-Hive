@@ -402,18 +402,18 @@ function Hero({
       </div>
 
       {figures.length > 0 && (
-        <ul className="mt-6 grid gap-3 sm:grid-cols-3">
-          {figures.map((f) => (
-            <li key={f.label}>
+        <ul className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-3 sm:gap-3">
+          {figures.map((f, i) => (
+            <li key={f.label} className={figures.length % 2 === 1 && i === figures.length - 1 ? "col-span-2 sm:col-span-1" : undefined}>
               <Link
                 href={f.href}
-                className={`group flex items-center justify-between gap-4 rounded-2xl bg-hv-chip px-5 py-4 transition-colors hover:bg-hv-brand-soft ${focusRing}`}
+                className={`group flex h-full items-center justify-between gap-3 rounded-2xl bg-hv-chip px-4 py-3 transition-colors hover:bg-hv-brand-soft sm:gap-4 sm:px-5 sm:py-4 ${focusRing}`}
               >
                 <span className="min-w-0">
-                  <span className="block truncate text-2xl font-medium tracking-[-0.04em] text-hv-ink tabular-nums">{f.value}</span>
-                  <span className="mt-0.5 block text-sm text-hv-sub">{f.label}</span>
+                  <span className="block truncate text-xl font-medium tracking-[-0.04em] text-hv-ink tabular-nums sm:text-2xl">{f.value}</span>
+                  <span className="mt-0.5 block truncate text-[13px] text-hv-sub sm:text-sm">{f.label}</span>
                 </span>
-                <ArrowRight className="size-4 shrink-0 text-hv-muted transition group-hover:translate-x-0.5 group-hover:text-hv-brand" />
+                <ArrowRight className="hidden size-4 shrink-0 text-hv-muted transition group-hover:translate-x-0.5 group-hover:text-hv-brand sm:block" />
               </Link>
             </li>
           ))}
@@ -436,9 +436,9 @@ function HeroSkeleton() {
           <div className="h-12 w-40 rounded-full bg-hv-chip" />
         </div>
       </div>
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-3 sm:gap-3">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-[4.75rem] rounded-2xl bg-hv-chip" />
+          <div key={i} className={`h-16 rounded-2xl bg-hv-chip sm:h-[4.75rem] ${i === 2 ? "col-span-2 sm:col-span-1" : ""}`} />
         ))}
       </div>
     </div>
