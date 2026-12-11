@@ -129,7 +129,22 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
             <UserButton appearance={{ elements: { avatarBox: "h-10 w-10" } }} />
             <div className="min-w-0">
               <p className="break-words text-[15px] font-medium text-zinc-950">{user?.fullName || "User"}</p>
-              <p className="text-sm text-zinc-500 [overflow-wrap:anywhere]">{user?.primaryEmailAddress?.emailAddress}</p>
+              {/* Break a long email before the "@" rather than mid-word. */}
+              <p className="break-words text-sm text-zinc-500">
+                {(() => {
+                  const email = user?.primaryEmailAddress?.emailAddress ?? "";
+                  const at = email.indexOf("@");
+                  return at > 0 ? (
+                    <>
+                      {email.slice(0, at)}
+                      <wbr />
+                      {email.slice(at)}
+                    </>
+                  ) : (
+                    email
+                  );
+                })()}
+              </p>
             </div>
           </div>
 

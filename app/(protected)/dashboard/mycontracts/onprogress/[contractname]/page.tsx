@@ -7,7 +7,7 @@ import ContractDetailsView from "@/components/contract/ContractDetailsView";
 import RenewDialog from "@/components/contract/RenewDialog";
 import { useToast } from "@/components/contract/ui";
 import { getContractHref } from "@/components/dashboard/contractStatus";
-import { Contract, Financial } from "@/types/contract";
+import { Contract, Financial, PaymentDetails } from "@/types/contract";
 
 export default function OnProgressContractPage() {
   const { contractname } = useParams();
@@ -44,19 +44,18 @@ export default function OnProgressContractPage() {
     fetchData();
   }, [fetchData]);
 
-  const handlePayMilestone = async (milestoneIndex: number) => {
-    try {
-      const res = await fetch(`/api/contracts/${contractId}/finance/pay`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ milestoneIndex }),
-      });
-      if (!res.ok) throw new Error("Payment update failed");
-      setFinance(await res.json());
-      showToast("success", "Marked as paid.");
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
-    }
+  // Records one payment phase as paid, with the transaction details from the payment dialog.
+  // Throws with the server's message so the dialog can show it and stay open.
+  const handlePayMilestone = async (milestoneIndex: number, details: PaymentDetails) => {
+    const res = await fetch(`/api/contracts/${contractId}/finance/pay`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ milestoneIndex, ...details }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || "Couldn't record the payment.");
+    setFinance(json);
+    showToast("success", "Payment recorded.");
   };
 
   // Termination and completion are mutual: the contract closes once both sides have asked.
@@ -81,6 +80,29 @@ export default function OnProgressContractPage() {
     }
   };
 
+  // Ending early: ask (with a reason), agree, or take your request back. Throws with the server's
+  // message so the "End early" dialog can show it and stay open.
+  const endRequest = async ({ withdraw = false, note }: { withdraw?: boolean; note?: string } = {}) => {
+    const res = await fetch(`/api/contracts/${contractId}/request-termination`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(withdraw ? { withdraw: true } : { note }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      // Taking it back has no dialog to show the error in.
+      if (withdraw) return showToast("error", json.error || "Couldn't take the request back.");
+      throw new Error(json.error || "Something went wrong.");
+    }
+    const updated = await fetchData();
+    if (updated && updated.contractStatus !== "active") {
+      showToast("success", "Contract ended.");
+      router.replace(getContractHref(updated._id ?? contractId, updated.contractStatus));
+    } else {
+      showToast("success", withdraw ? "Request taken back. The contract carries on." : "Request sent. Waiting for the other party.");
+    }
+  };
+
   return (
     <>
       <ContractDetailsView
@@ -91,7 +113,7 @@ export default function OnProgressContractPage() {
         loading={loading}
         error={error}
         onPayMilestone={handlePayMilestone}
-        onRequestTerminate={() => mutualRequest("termination")}
+        onRequestTerminate={endRequest}
         onRequestComplete={(withdraw) => mutualRequest("completion", withdraw)}
         onRenew={() => setRenewOpen(true)}
         actions={

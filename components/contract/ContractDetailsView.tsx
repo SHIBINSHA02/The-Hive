@@ -15,31 +15,37 @@ import Image from "next/image";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Contract, Financial, FinanceMilestone } from "@/types/contract";
+import { Contract, Financial, FinanceMilestone, PAYMENT_METHODS, PaymentDetails, PaymentMethod } from "@/types/contract";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import type { ConversationType } from "@/types/conversation";
 import {
+  ArrowRight,
   ArrowUpRight,
+  Check,
   CheckCircle2,
-  ChevronDown,
+
+  Clock,
   CreditCard,
   FileText,
+  History as HistoryIcon,
   LayoutList,
   ListChecks,
   Loader2,
+  Lock,
   MessageSquare,
   MoreHorizontal,
   Plus,
-  RefreshCw,
+
   Send,
   ShieldAlert,
+  UserRound,
   Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { Money } from "@/components/preferences/PreferencesProvider";
 import { getStage, getStatusLabel, formatDate, daysUntil, initials, getContractHref } from "@/components/dashboard/contractStatus";
-import { PageShell, StickySide, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
+import { NextStepCard, PageShell, StickySide, pillBtn, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
 import LifecycleTimeline from "./LifecycleTimeline";
 
 /** A page-level action (Edit, Send for review, Delete, ...). Rendered as header buttons on larger
@@ -70,11 +76,14 @@ interface ContractDetailsViewProps {
   isEditing?: boolean;
   editContent?: string;
   setEditContent?: (content: string) => void;
-  onPayMilestone?: (index: number) => Promise<void>;
+  /** Records a payment phase as paid with its transaction details. Throws (with a message) on failure. */
+  onPayMilestone?: (index: number, details: PaymentDetails) => Promise<void>;
   isPaying?: number | null;
   onFinanceChange?: (finance: Financial) => void;
   tempFinance?: Financial | null;
-  onRequestTerminate?: () => Promise<void>;
+  /** Active contracts: ask to end early (with a reason), agree to the other side's request, or take yours
+   *  back with withdraw. Ends when both have asked. Throws (with a message) on failure. */
+  onRequestTerminate?: (opts?: { withdraw?: boolean; note?: string }) => Promise<void>;
   /** Active contracts: mark complete (or take it back with withdraw). Completes when both have. */
   onRequestComplete?: (withdraw?: boolean) => Promise<void>;
   /** Closed or active contracts the viewer can renew: opens the renew dialog. */
@@ -88,7 +97,7 @@ interface ContractDetailsViewProps {
   documentTabContent?: React.ReactNode;
 }
 
-type TabKey = "overview" | "payments" | "document" | "clauses";
+type TabKey = "overview" | "payments" | "closeout" | "document" | "clauses" | "history";
 
 const label = "text-sm text-hv-sub";
 const heading = "text-lg font-medium tracking-[-0.02em] text-hv-ink";
@@ -140,15 +149,29 @@ function ContractDetailsViewInner({
   const [conversationPreview, setConversationPreview] = useState<ConversationType | null>(null);
   // The open tab lives in the URL (?tab=payments), so it survives reloads, works with Back and can be shared.
   // The default tab (Overview; Document while editing) keeps a clean URL.
+  // An active contract with close-out actions gets a "Close out" tab (payments, then completion).
+  const canClose = data?.contractStatus === "active" && !!(onRequestTerminate || onRequestComplete);
   const [activeTab, setActiveTab] = useUrlChoice<TabKey>(
     "tab",
     hasDocTab ? "document" : "overview",
-    hasDocTab ? ["overview", "payments", "document", "clauses"] : ["overview", "payments", "clauses"],
+    [
+      "overview",
+      "payments",
+      ...(canClose ? (["closeout"] as const) : []),
+      ...(hasDocTab ? (["document"] as const) : []),
+      "clauses",
+      "history",
+    ],
   );
   const [logoFailed, setLogoFailed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+
   const [confirming, setConfirming] = useState<ContractAction | null>(null);
+  // The payment phase being recorded in the "Record payment" dialog.
+  const [payTarget, setPayTarget] = useState<number | null>(null);
+  // The "End early" dialog: open while asking to end, or agreeing to the other side's request.
+  const [endOpen, setEndOpen] = useState(false);
+  const [endBusy, setEndBusy] = useState(false);
 
   // --- AI CHAT STATES ---
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -161,13 +184,24 @@ function ContractDetailsViewInner({
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // On phones the tab bar scrolls sideways: keep the selected tab in view (e.g. ?tab=history on load).
+  const tabListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = tabListRef.current;
+    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+    const left = tab.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft;
+    if (left < list.scrollLeft || left + tab.offsetWidth > list.scrollLeft + list.clientWidth) {
+      list.scrollTo({ left: Math.max(0, left - 16), behavior: "smooth" });
+    }
+  }, [activeTab, loading]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatMessages, isTyping]);
 
   // Escape closes whichever overlay is open.
-  const anyOverlay = isChatOpen || moreOpen || !!confirming;
+  const anyOverlay = isChatOpen || moreOpen || !!confirming || payTarget !== null || endOpen;
   useEffect(() => {
     if (!anyOverlay) return;
     const onKey = (e: KeyboardEvent) => {
@@ -175,6 +209,8 @@ function ContractDetailsViewInner({
       setIsChatOpen(false);
       setMoreOpen(false);
       setConfirming(null);
+      setPayTarget(null);
+      setEndOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -231,12 +267,21 @@ function ContractDetailsViewInner({
             <div className="h-7 w-28 rounded-full bg-hv-card" />
             <div className="h-12 w-2/3 rounded-xl bg-hv-card" />
           </div>
-          <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] ${fillMin}`}>
-            <div className="space-y-6 xl:flex xl:flex-col">
+          <div className={`grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] ${fillMin}`}>
+            <div className="space-y-6">
+              <div className="h-20 rounded-[1.75rem] bg-hv-card" />
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:hidden">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-24 rounded-3xl bg-hv-card" />
+                ))}
+              </div>
               <div className="h-13 w-96 max-w-full rounded-full bg-hv-card" />
-              <div className="h-80 rounded-[1.75rem] bg-hv-card xl:h-auto xl:flex-1" />
+              <div className="h-80 rounded-[1.75rem] bg-hv-card" />
             </div>
-            <div className="h-96 rounded-[1.75rem] bg-hv-card xl:h-auto" />
+            <div className="hidden space-y-4 xl:block">
+              <div className="h-60 rounded-[1.75rem] bg-hv-card" />
+              <div className="h-40 rounded-[1.75rem] bg-hv-card" />
+            </div>
           </div>
         </div>
       </PageShell>
@@ -266,25 +311,27 @@ function ContractDetailsViewInner({
   const hasOtherPartyRequestedCompletion = isOwner ? data?.partyBRequestedCompletion : data?.ownerRequestedCompletion;
   const otherName = data.counterpartyName || "The other party";
 
-  const terminateAction: ContractAction = {
-    key: "terminate",
-    label: hasOtherPartyRequestedTermination ? "Agree to end" : "Request to end",
-    icon: ShieldAlert,
-    tone: "danger",
-    onClick: () => onRequestTerminate?.(),
-    confirm: {
-      title: hasOtherPartyRequestedTermination ? "End this contract?" : "Ask to end this contract?",
-      body: hasOtherPartyRequestedTermination
-        ? "The other party already asked to end it. Once you agree, the contract is terminated and can't be changed."
-        : "The other party will be asked to agree. Once both agree, the contract is terminated and can't be changed.",
-      confirmLabel: hasOtherPartyRequestedTermination ? "End contract" : "Send request",
-    },
+  // The latest request to end from one side, for its date and reason (a withdrawal clears it).
+  const endRequestBy = (side: "owner" | "partyB") => {
+    // Only the two parties ask; a step with no side is the counterparty's (linked through a profile, not a user ID).
+    const step = [...(data.timeline ?? [])].reverse().find((s) => s.type === "request_termination" && (s.by ?? "partyB") === side);
+    return step && step.note !== "Request withdrawn" ? step : null;
   };
+  const mySide = isOwner ? "owner" : "partyB";
+  const myEndRequest = hasUserRequestedTermination ? endRequestBy(mySide) : null;
+  const theirEndRequest = hasOtherPartyRequestedTermination ? endRequestBy(mySide === "owner" ? "partyB" : "owner") : null;
 
   const activeFinance = tempFinance || finance;
+  // Whole amounts without ".00"; cents only when there are some.
+  const cents = (n?: number | null) => (Number.isInteger(Number(n) || 0) ? 0 : 2);
   const isStarted = data?.contractStatus === "active" || data?.contractStatus === "completed";
   const totalMilestones = activeFinance?.milestones?.length || 0;
   const paidMilestonesCount = activeFinance?.milestones?.filter((m) => m.isPaid).length || 0;
+  // Once every payment phase is paid the contract is fully paid, even when the phase amounts don't add up
+  // to the total exactly (rounding when amounts were converted between currencies).
+  const everyPhasePaid = totalMilestones > 0 && paidMilestonesCount === totalMilestones;
+  const paidTotal = everyPhasePaid ? activeFinance?.totalAmount || 0 : activeFinance?.paidAmount || 0;
+  const dueTotal = everyPhasePaid ? 0 : activeFinance?.dueAmount || 0;
   const financialProgress = totalMilestones > 0 ? Math.round((paidMilestonesCount / totalMilestones) * 100) : data?.progress || 0;
   const displayedProgress = isStarted ? (activeFinance && totalMilestones > 0 ? financialProgress : data?.progress || 0) : 0;
 
@@ -292,7 +339,8 @@ function ContractDetailsViewInner({
   const statusLabel = getStatusLabel(data.contractStatus);
   const role = data.viewerRole ? ROLE_LABELS[data.viewerRole] : null;
   const clauses = data.clauses ?? [];
-  const keypoints = data.keypoints ?? [];
+  // The "Payment: ..." point only repeats the contract value, which is always shown with the key numbers.
+  const keypoints = (data.keypoints ?? []).filter((k) => !(activeFinance && k.toLowerCase().trim().startsWith("payment:")));
   const start = formatDate(data.startDate);
   const end = formatDate(data.deadline);
   const daysLeft = daysUntil(data.deadline);
@@ -308,8 +356,10 @@ function ContractDetailsViewInner({
   const tabs: { key: TabKey; label: string; icon: LucideIcon; count?: number }[] = [
     { key: "overview", label: "Overview", icon: LayoutList },
     { key: "payments", label: "Payments", icon: CreditCard, count: totalMilestones || undefined },
+    ...(canClose ? [{ key: "closeout" as const, label: "Close out", icon: CheckCircle2 }] : []),
     ...(hasDocTab ? [{ key: "document" as const, label: "Document", icon: FileText }] : []),
     { key: "clauses", label: "Clauses", icon: ListChecks, count: clauses.length || undefined },
+    { key: "history", label: "History", icon: HistoryIcon },
   ];
 
   const tools = [
@@ -363,10 +413,23 @@ function ContractDetailsViewInner({
               {role && <span className="block text-sm">You are {role}</span>}
             </p>
           </div>
+          {/* Document, conversation and risk check: one swipeable row instead of a stacked list. */}
+          <nav aria-label="Contract tools" className="-mx-1 mt-5 flex gap-2 px-1 hv-scroll-x xl:hidden">
+            {tools.map(({ key, icon: Icon, title, href }) => (
+              <Link
+                key={key}
+                href={href}
+                className={`inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-full bg-hv-card px-4 text-sm font-medium text-hv-ink transition-colors hover:bg-hv-line ${focusRing}`}
+              >
+                <Icon className="size-4 text-hv-sub" />
+                {title}
+              </Link>
+            ))}
+          </nav>
         </div>
 
         {/* Header buttons from md up; phones use the bottom action bar. */}
-        <div className="hidden flex-wrap gap-2 md:flex lg:justify-end">
+        <div className="hidden flex-wrap gap-2 md:flex lg:shrink-0 lg:flex-nowrap lg:justify-end">
           <button type="button" onClick={() => setIsChatOpen(true)} className={btnLine}>
             <Sparkles className="size-4 text-hv-brand" />
             Ask Hive AI
@@ -382,18 +445,9 @@ function ContractDetailsViewInner({
 
   /* -------------------------------- Notices -------------------------------- */
   const closed = data.contractStatus === "terminated" || data.contractStatus === "completed";
-  const allPaid = totalMilestones > 0 && paidMilestonesCount === totalMilestones;
+
   const latestRenewal = data.renewedTo?.[data.renewedTo.length - 1];
-  const pill = (tone: "line" | "ink" | "green" | "red") =>
-    `inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-medium transition-colors disabled:opacity-50 ${focusRing} ${
-      tone === "ink"
-        ? "bg-hv-brand text-white hover:bg-hv-brand-deep"
-        : tone === "green"
-          ? "bg-hv-green text-white hover:opacity-90"
-          : tone === "red"
-            ? "bg-hv-red text-white hover:opacity-90"
-            : "text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:bg-hv-chip"
-    }`;
+  const pill = pillBtn;
 
   const completeAction: ContractAction = {
     key: "complete",
@@ -415,255 +469,371 @@ function ContractDetailsViewInner({
     </Link>
   ) : null;
 
-  const notice = closed ? (
-    <div
-      className={`flex flex-col gap-4 rounded-[1.75rem] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 ${
-        data.contractStatus === "terminated" ? "bg-hv-red-soft" : "bg-hv-green-soft"
+
+  /* ------------------------------- Close out ------------------------------- */
+  // An active contract closes in order: every payment phase is paid, then both sides confirm the work
+  // is complete. Ending early is a separate, quieter way out. The server enforces the same order
+  // (lib/mutualRequest.ts refuses completion while a payment is due).
+  const phases = activeFinance?.milestones ?? [];
+  const duePhases = phases.filter((m) => !m.isPaid);
+  const paymentsDone = duePhases.length === 0;
+  const nextDueIdx = phases.findIndex((m) => !m.isPaid);
+  const nextDue = nextDueIdx >= 0 ? phases[nextDueIdx] : null;
+  const phaseName = (idx: number) => phases[idx]?.title || `Installment ${idx + 1}`;
+  const canMarkPaid = !!onPayMilestone && !!userRoles?.isContractor;
+  const theyAskedToEnd = !!hasOtherPartyRequestedTermination && !hasUserRequestedTermination;
+  const theyConfirmed = !!hasOtherPartyRequestedCompletion && !hasUserRequestedCompletion;
+  const nextDueDays = nextDue ? daysUntil(nextDue.dueDate) : null;
+  const nextDueWhen =
+    nextDueDays === null ? "" : nextDueDays < 0 ? `${-nextDueDays} ${nextDueDays === -1 ? "day" : "days"} late` : nextDueDays === 0 ? "due today" : `due in ${nextDueDays} ${nextDueDays === 1 ? "day" : "days"}`;
+
+  const stepDot = (state: "done" | "current" | "locked", n: number) => (
+    <span
+      className={`relative z-10 grid size-8 shrink-0 place-items-center rounded-full text-sm font-medium tabular-nums ${
+        state === "done" ? "bg-hv-green text-white" : state === "current" ? "bg-hv-ink text-white" : "bg-hv-chip text-hv-muted"
       }`}
     >
-      <div className="flex min-w-0 items-start gap-3">
-        {data.contractStatus === "terminated" ? (
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-hv-red" />
-        ) : (
-          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-hv-green" />
-        )}
-        <div className="min-w-0 text-[15px]">
-          <p className={`font-medium ${data.contractStatus === "terminated" ? "text-hv-red" : "text-hv-green"}`}>
-            {data.exit
-              ? `${data.exit.by === (isOwner ? "owner" : "partyB") ? "You" : otherName} exited the deal`
-              : data.contractStatus === "terminated"
-                ? "Terminated"
-                : "Completed"}
-            {(data.contractStatus === "terminated" ? data.terminatedAt : data.completedAt) &&
-              ` on ${formatDate(data.contractStatus === "terminated" ? data.terminatedAt : data.completedAt)}`}
-          </p>
-          {data.exit?.reason && <p className="mt-0.5 text-hv-body">Reason: “{data.exit.reason}”</p>}
-          <p className="mt-0.5 text-hv-body">
-            This contract is closed and kept as a record.{" "}
-            {renewalNote ?? (data.canRenew ? "To work together again, renew it as a new contract." : "")}
-          </p>
-        </div>
-      </div>
-      {data.canRenew && onRenew && !latestRenewal && (
-        <button type="button" onClick={onRenew} className={pill("ink")}>
-          Renew contract
-        </button>
-      )}
-    </div>
-  ) : data.contractStatus === "active" && (onRequestTerminate || onRequestComplete) ? (
-    <div className="divide-y divide-hv-line rounded-[1.75rem] bg-hv-card">
-      {onRequestComplete && (
-        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex min-w-0 items-start gap-3">
-            <CheckCircle2 className={`mt-0.5 size-5 shrink-0 ${hasUserRequestedCompletion || hasOtherPartyRequestedCompletion ? "text-hv-green" : "text-hv-muted"}`} />
-            <p className="text-[15px] text-hv-body">
-              {hasUserRequestedCompletion
-                ? `You marked the work complete. Waiting for ${otherName} to confirm.`
-                : hasOtherPartyRequestedCompletion
-                  ? `${otherName} marked the work complete. Confirm to close the contract.`
-                  : allPaid
-                    ? "Every payment is made. When the work is done, mark the contract as completed."
-                    : "When the work is done, either of you can mark the contract as completed. It closes when both confirm."}
-            </p>
-          </div>
-          {hasUserRequestedCompletion ? (
-            <button type="button" onClick={() => onRequestComplete(true)} className={pill("line")}>
-              Undo
-            </button>
-          ) : (
-            <button type="button" onClick={() => runAction(completeAction)} className={pill(hasOtherPartyRequestedCompletion ? "green" : allPaid ? "ink" : "line")}>
-              {completeAction.label}
-            </button>
-          )}
-        </div>
-      )}
-      {onRequestTerminate && (
-        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex min-w-0 items-start gap-3">
-            <ShieldAlert className={`mt-0.5 size-5 shrink-0 ${hasUserRequestedTermination || hasOtherPartyRequestedTermination ? "text-hv-red" : "text-hv-muted"}`} />
-            <p className="text-[15px] text-hv-body">
-              {hasUserRequestedTermination
-                ? `You asked to end this contract early. Waiting for ${otherName} to agree.`
-                : hasOtherPartyRequestedTermination
-                  ? `${otherName} wants to end this contract early.`
-                  : "Need to stop before the work is done? Either party can ask to end it. It ends when both agree."}
-            </p>
-          </div>
-          {hasUserRequestedTermination ? (
-            <span className="text-sm font-medium text-hv-sub">Pending</span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => runAction(terminateAction)}
-              className={`${pill(hasOtherPartyRequestedTermination ? "red" : "line")} ${hasOtherPartyRequestedTermination ? "" : "!text-hv-red"}`}
-            >
-              {terminateAction.label}
-            </button>
-          )}
-        </div>
-      )}
-      {renewalNote && <p className="px-5 py-3 text-sm sm:px-6">{renewalNote}</p>}
-    </div>
-  ) : null;
+      {state === "done" ? <Check className="size-4" strokeWidth={2.5} /> : n}
+    </span>
+  );
 
-  // A renewal says so at the top, with a link back to the contract it renews.
-  const renewalBanner = data.renewedFrom ? (
-    <Link
-      href={getContractHref(data.renewedFrom.id, data.renewedFrom.status)}
-      className={`flex items-center gap-3 rounded-[1.75rem] bg-hv-brand-soft px-5 py-3.5 text-[15px] transition-colors hover:bg-hv-brand-soft/70 sm:px-6 ${focusRing}`}
-    >
-      <RefreshCw className="size-4 shrink-0 text-hv-brand" />
-      <span className="min-w-0 flex-1 text-hv-body">
-        Renewal of <span className="font-medium text-hv-ink">{data.renewedFrom.title}</span>{" "}
-        <span className="text-hv-sub">
-          ({getStatusLabel(data.renewedFrom.status).toLowerCase()}, {formatDate(data.renewedFrom.startDate)} – {formatDate(data.renewedFrom.deadline)})
+  /* ------------------------------- End early ------------------------------- */
+  // Three states: nobody asked (offer it), I asked (waiting, take back), they asked (review and agree).
+  const takeBackEnd = async () => {
+    setEndBusy(true);
+    try {
+      await onRequestTerminate?.({ withdraw: true });
+    } finally {
+      setEndBusy(false);
+    }
+  };
+  const quote = (text?: string) => text && <span className="mt-1.5 block break-words text-hv-body">“{text}”</span>;
+  const endEarlyCard = !onRequestTerminate ? null : theyAskedToEnd ? (
+    <div className="rounded-2xl bg-hv-red-soft p-4 sm:p-5">
+      <div className="flex gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-hv-red">
+          <ShieldAlert className="size-4" />
         </span>
-      </span>
-      <ArrowUpRight className="size-4 shrink-0 text-hv-brand" />
-    </Link>
-  ) : null;
-
-  /* -------------------------------- Details -------------------------------- */
-  // Same card everywhere: under the title below xl, in the sidebar on xl.
-  const detailsBody = (
-    <>
-      <dl className="divide-y divide-hv-line text-[15px]">
-        {[
-          { k: "Start date", v: start ?? "—" },
-          {
-            k: "Deadline",
-            v: end ? (
-              <>
-                {end}
-                {deadlineNote && (
-                  <span className={`ml-1.5 font-normal ${daysLeft !== null && daysLeft < 0 ? "text-hv-red" : "text-hv-sub"}`}>· {deadlineNote}</span>
-                )}
-              </>
-            ) : (
-              "—"
-            ),
-          },
-          {
-            k: "Value",
-            v: activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} stacked /> : "—",
-          },
-          { k: "Created by", v: data.ownerEmail || "—" },
-          { k: "Counterparty", v: data.partyB_Email || "Not invited yet" },
-        ].map((row) => (
-          <div key={row.k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3 first:pt-0">
-            <dt className="shrink-0 text-hv-sub">{row.k}</dt>
-            <dd className="ml-auto min-w-0 text-right font-medium text-hv-ink [overflow-wrap:anywhere]">
-              {row.v}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="mt-4 rounded-2xl bg-hv-chip px-4 py-3">
-        <div className="flex items-baseline justify-between text-[15px]">
-          <span className="text-hv-sub">Progress</span>
-          <span className="font-medium tabular-nums text-hv-ink">{displayedProgress}%</span>
-        </div>
-        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white">
-          <div
-            className={`h-full rounded-full transition-[width] duration-700 ${displayedProgress === 100 ? "bg-hv-green" : "bg-hv-brand"}`}
-            style={{ width: `${displayedProgress}%` }}
-          />
-        </div>
-        {totalMilestones > 0 && (
-          <p className="mt-2 text-sm text-hv-sub">
-            {paidMilestonesCount} of {totalMilestones} payments made
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-medium text-hv-ink">{otherName} asked to end early</p>
+          <p className="mt-0.5 text-sm text-hv-sub">
+            {theirEndRequest?.at ? `Asked ${formatDate(theirEndRequest.at)}. ` : ""}If you don&apos;t agree, the contract carries on as normal.
+            {quote(theirEndRequest?.note)}
           </p>
-        )}
+          <button type="button" onClick={() => setEndOpen(true)} className={`${pill("red")} mt-3 w-full sm:w-auto`}>
+            Review request
+          </button>
+        </div>
       </div>
-    </>
-  );
-
-  // Sidebar (xl): always open.
-  const detailsCard = (className: string) => (
-    <section className={`${tile} ${className}`}>
-      <h2 className={`${heading} mb-4`}>Details</h2>
-      {detailsBody}
-    </section>
-  );
-
-  // Phones and tablets: a dropdown that shows a one-line summary while closed.
-  const detailsSummary = [
-    activeFinance ? null : "No value set",
-    end ? `Due ${end}` : null,
-    `${displayedProgress}% done`,
-  ].filter(Boolean);
-  const detailsDropdown = (
-    <section className="overflow-hidden rounded-[1.75rem] bg-hv-card xl:hidden">
+    </div>
+  ) : hasUserRequestedTermination ? (
+    <div className="rounded-2xl bg-hv-chip p-4 sm:p-5">
+      <div className="flex gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-hv-sub">
+          <Clock className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-medium text-hv-ink">You asked to end early</p>
+          <p className="mt-0.5 text-sm text-hv-sub">
+            {myEndRequest?.at ? `Sent ${formatDate(myEndRequest.at)}. ` : ""}Waiting for {otherName} to agree. Until then nothing changes.
+            {quote(myEndRequest?.note)}
+          </p>
+          <button type="button" disabled={endBusy} onClick={takeBackEnd} className={`${pill("line")} mt-3 w-full sm:w-auto`}>
+            {endBusy && <Loader2 className="size-3.5 animate-spin" />}
+            Take back request
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-[15px] font-medium text-hv-ink">End early</p>
+        <p className="mt-0.5 text-sm text-hv-sub">Need to stop before the work is done? Both of you have to agree.</p>
+      </div>
       <button
         type="button"
-        aria-expanded={detailsOpen}
-        aria-controls="contract-details"
-        onClick={() => setDetailsOpen((o) => !o)}
-        className={`flex w-full items-center gap-3 px-5 py-4 text-left transition-colors active:bg-hv-chip ${focusRing}`}
+        onClick={() => setEndOpen(true)}
+        className={`${pill("line")} w-full text-hv-red! sm:w-auto`}
       >
-        <span className="min-w-0 flex-1">
-          <span className={`block ${heading}`}>Details</span>
-          <span className="block break-words text-sm text-hv-sub">
-            {activeFinance && <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} />}
-            {activeFinance && detailsSummary.length > 0 && " · "}
-            {detailsSummary.join(" · ")}
-          </span>
-        </span>
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-hv-chip text-hv-ink">
-          <ChevronDown className={`size-4 transition-transform duration-300 ${detailsOpen ? "rotate-180" : ""}`} />
-        </span>
+        <ShieldAlert className="size-4" />
+        Request to end
       </button>
-      <div
-        id="contract-details"
-        className={`grid transition-[grid-template-rows] duration-300 ease-out ${detailsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-      >
-        <div className="min-h-0 overflow-hidden" inert={!detailsOpen}>
-          <div className="border-t border-hv-line px-5 pb-5 pt-4">{detailsBody}</div>
-        </div>
-      </div>
+    </div>
+  );
+
+  const closeOutTab = canClose ? (
+    <section className="p-5 sm:p-6">
+      <h2 className={heading}>Close out</h2>
+      <p className="mt-1 text-sm text-hv-sub">Finish every payment, then both of you confirm the work is done.</p>
+
+      <ol className="relative mt-6 max-w-2xl space-y-7 before:absolute before:bottom-4 before:left-4 before:top-4 before:w-px before:bg-hv-line">
+        {/* Step 1: payments (the full schedule lives in the Payments tab) */}
+        <li className="flex gap-3">
+          {stepDot(paymentsDone ? "done" : "current", 1)}
+          <div className="min-w-0 flex-1 pt-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <p className="text-[15px] font-medium text-hv-ink">Payments</p>
+              <p className={`text-sm tabular-nums ${paymentsDone ? "text-hv-green" : "text-hv-sub"}`}>
+                {phases.length === 0 ? "No schedule" : paymentsDone ? "All paid" : `${phases.length - duePhases.length} of ${phases.length} paid`}
+              </p>
+            </div>
+            {phases.length > 0 && (
+              <div className="mt-2.5 flex gap-1" aria-hidden>
+                {phases.map((m, idx) => (
+                  <span key={idx} className={`h-1.5 flex-1 rounded-full ${m.isPaid ? "bg-hv-green" : idx === nextDueIdx ? "bg-hv-brand" : "bg-hv-chip"}`} />
+                ))}
+              </div>
+            )}
+            {nextDue && (
+              <p className="mt-2.5 text-sm text-hv-sub">
+                Next: <span className="font-medium text-hv-ink">{phaseName(nextDueIdx)}</span> ·{" "}
+                <Money amount={nextDue.amount} currency={activeFinance?.currency} digits={cents(nextDue.amount)} />
+                {nextDueWhen && <span className={nextDueDays !== null && nextDueDays < 0 ? "text-hv-red" : ""}> · {nextDueWhen}</span>}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab("payments")}
+              className={`mt-2 inline-flex items-center gap-1 rounded-full text-sm font-medium text-hv-brand hover:underline ${focusRing}`}
+            >
+              {paymentsDone ? "View payments" : canMarkPaid ? "Record payments" : "View payments"} <ArrowRight className="size-3.5" />
+            </button>
+          </div>
+        </li>
+
+        {/* Step 2: both confirm */}
+        {onRequestComplete && (
+          <li className="flex gap-3">
+            {stepDot(hasUserRequestedCompletion ? "done" : paymentsDone ? "current" : "locked", 2)}
+            <div className="min-w-0 flex-1 pt-1">
+              <p className={`text-[15px] font-medium ${paymentsDone ? "text-hv-ink" : "text-hv-muted"}`}>Confirm completion</p>
+              <p className="mt-0.5 text-sm text-hv-sub">
+                {!paymentsDone
+                  ? `Unlocks when ${duePhases.length === 1 ? "the last payment is" : `the last ${duePhases.length} payments are`} made.`
+                  : hasUserRequestedCompletion
+                    ? `You confirmed. Waiting for ${otherName}.`
+                    : theyConfirmed
+                      ? `${otherName} confirmed. Confirm to close the contract.`
+                      : "Both of you confirm. The contract closes when the second one does."}
+              </p>
+              <div className="mt-3">
+                {hasUserRequestedCompletion ? (
+                  <button type="button" onClick={() => onRequestComplete(true)} className={`${pill("line")} w-full sm:w-auto`}>
+                    Take back
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!paymentsDone}
+                    onClick={() => runAction(completeAction)}
+                    className={`${pill(theyConfirmed ? "green" : "ink")} w-full disabled:cursor-not-allowed disabled:bg-hv-chip disabled:text-hv-muted disabled:opacity-100 sm:w-auto`}
+                  >
+                    {!paymentsDone && <Lock className="size-3.5" />}
+                    {completeAction.label}
+                  </button>
+                )}
+              </div>
+            </div>
+          </li>
+        )}
+      </ol>
+
+      {/* Ending early: a separate path below the normal one, so it isn't mistaken for how to finish. */}
+      {onRequestTerminate && <div className="mt-8 max-w-2xl border-t border-hv-line pt-6">{endEarlyCard}</div>}
+
+      {renewalNote && <p className="mt-4 text-sm">{renewalNote}</p>}
     </section>
-  );
+  ) : null;
 
-  /* --------------------------------- Tools --------------------------------- */
-  // Same list everywhere: near the top below xl, in the sidebar on xl.
-  const toolList = (className: string) => (
-    <nav className={`rounded-[1.75rem] bg-hv-card p-2 ${className}`} aria-label="Contract tools">
-      {tools.map(({ key, icon: Icon, title, href }) => (
-        <Link
-          key={key}
-          href={href}
-          className={`group flex items-center gap-3 rounded-2xl px-4 py-3.5 transition-colors hover:bg-hv-chip active:bg-hv-chip ${focusRing}`}
-        >
-          <Icon className="size-[18px] shrink-0 text-hv-sub" />
-          <span className="flex-1 text-[15px] font-medium text-hv-ink">{title}</span>
-          <ArrowUpRight className="size-4 text-hv-muted transition-colors group-hover:text-hv-ink" />
-        </Link>
+  /* ------------------------------- Next step ------------------------------- */
+  // One card under the header that says where the contract stands and the single thing to do now.
+  // It replaces the separate banners (reply needed, completion, termination, payments).
+  const nextCard = (
+    tone: "brand" | "green" | "red" | "plain",
+    Icon: LucideIcon,
+    title: React.ReactNode,
+    body: React.ReactNode,
+    action?: React.ReactNode,
+  ) => <NextStepCard tone={tone} icon={Icon} title={title} body={body} action={action} />;
+
+  const nextStep = !canClose
+    ? null
+    : theyAskedToEnd
+      ? nextCard(
+          "red",
+          ShieldAlert,
+          `${otherName} wants to end this contract early`,
+          <>
+            {theirEndRequest?.note ? `“${theirEndRequest.note}” ` : ""}If you agree, the contract is terminated. If not, it carries on.
+          </>,
+          <button type="button" onClick={() => setEndOpen(true)} className={pill("red")}>
+            Review request
+          </button>,
+        )
+      : theyConfirmed && paymentsDone && onRequestComplete
+        ? nextCard(
+            "green",
+            CheckCircle2,
+            `${otherName} confirmed the work is complete`,
+            "Every payment is made. Confirm to close the contract.",
+            <button type="button" onClick={() => runAction(completeAction)} className={pill("green")}>
+              {completeAction.label}
+            </button>,
+          )
+        : hasUserRequestedCompletion
+          ? nextCard(
+              "plain",
+              Clock,
+              `Waiting for ${otherName} to confirm completion`,
+              "You confirmed the work is done. The contract closes when they confirm too.",
+              <button type="button" onClick={() => onRequestComplete?.(true)} className={pill("line")}>
+                Take back
+              </button>,
+            )
+          : nextDue
+            ? nextCard(
+                nextDueDays !== null && nextDueDays < 0 ? "red" : "brand",
+                CreditCard,
+                <>
+                  Next payment: {phaseName(nextDueIdx)} ·{" "}
+                  <Money amount={nextDue.amount} currency={activeFinance?.currency} digits={cents(nextDue.amount)} />
+                </>,
+                <>
+                  {formatDate(nextDue.dueDate) ? `Due ${formatDate(nextDue.dueDate)}` : "No due date"}
+                  {nextDueWhen && ` (${nextDueWhen})`} · {phases.length - duePhases.length} of {phases.length} paid
+                  {theyConfirmed && `. ${otherName} confirmed the work; finish the payments to close.`}
+                </>,
+                canMarkPaid ? (
+                  <button type="button" onClick={() => setPayTarget(nextDueIdx)} className={pill("ink")}>
+                    <Check className="size-4" />
+                    Mark as paid
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setActiveTab("payments")} className={pill("line")}>
+                    View payments
+                  </button>
+                ),
+              )
+            : hasUserRequestedTermination
+              ? nextCard(
+                  "plain",
+                  Clock,
+                  `Waiting for ${otherName} to agree to end early`,
+                  "The contract ends when they agree. Until then nothing changes.",
+                  <button type="button" disabled={endBusy} onClick={takeBackEnd} className={pill("line")}>
+                    Take back
+                  </button>,
+                )
+              : onRequestComplete
+                ? nextCard(
+                    "green",
+                    CheckCircle2,
+                    phases.length > 0 ? "All payments are made" : "Ready to close when the work is done",
+                    "When the work is done, confirm completion. The contract closes when you both have.",
+                    <button type="button" onClick={() => runAction(completeAction)} className={pill("ink")}>
+                      {completeAction.label}
+                    </button>,
+                  )
+                : null;
+
+  // Closed contracts: the same card, saying how it ended and offering a renewal.
+  const closedAt = data.contractStatus === "terminated" ? data.terminatedAt : data.completedAt;
+  const notice = closed
+    ? nextCard(
+        data.contractStatus === "terminated" ? "red" : "green",
+        data.contractStatus === "terminated" ? ShieldAlert : CheckCircle2,
+        <>
+          {data.exit
+            ? `${data.exit.by === (isOwner ? "owner" : "partyB") ? "You" : otherName} exited the deal`
+            : data.contractStatus === "terminated"
+              ? "Terminated"
+              : "Completed"}
+          {closedAt && ` on ${formatDate(closedAt)}`}
+        </>,
+        <>
+          {data.exit?.reason && <>Reason: “{data.exit.reason}”. </>}
+          This contract is closed and kept as a record.{" "}
+          {renewalNote ?? (data.canRenew ? "To work together again, renew it as a new contract." : "")}
+        </>,
+        data.canRenew && onRenew && !latestRenewal ? (
+          <button type="button" onClick={onRenew} className={pill("ink")}>
+            Renew contract
+          </button>
+        ) : undefined,
+      )
+    : null;
+
+  /* ------------------------------ Key facts -------------------------------- */
+  // Four numbers in one row (a swipeable row on phones). Replaces the Details dropdown and side card.
+  const facts: { k: string; v: React.ReactNode; sub?: React.ReactNode; bar?: number }[] = [
+    {
+      k: "Value",
+      v: activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} /> : "Not set",
+      sub: totalMilestones > 0 ? `${totalMilestones} ${totalMilestones === 1 ? "payment" : "payments"}` : "No payment schedule",
+    },
+    isStarted
+      ? {
+          k: "Paid",
+          v: activeFinance ? <Money amount={paidTotal} currency={activeFinance.currency} digits={0} /> : "—",
+          sub: totalMilestones > 0 ? `${paidMilestonesCount} of ${totalMilestones} payments` : undefined,
+        }
+      : { k: "Starts", v: start ?? "Not set" },
+    {
+      k: "Deadline",
+      v: end ?? "Not set",
+      sub: deadlineNote ? <span className={daysLeft !== null && daysLeft < 0 ? "text-hv-red" : undefined}>{deadlineNote}</span> : undefined,
+    },
+    { k: "Progress", v: `${displayedProgress}%`, bar: displayedProgress },
+  ];
+
+  const factsStrip = (
+    <dl className="-mx-1 flex gap-2 px-1 hv-scroll-x sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-0 lg:grid-cols-4">
+      {facts.map((f) => (
+        <div key={f.k} className="w-[60%] min-w-[10rem] shrink-0 snap-start rounded-2xl bg-hv-card p-4 sm:w-auto sm:min-w-0 sm:rounded-3xl sm:p-5">
+          <dt className="text-sm text-hv-sub">{f.k}</dt>
+          <dd className="mt-1 break-words text-xl font-normal leading-tight tracking-[-0.04em] tabular-nums text-hv-ink sm:text-2xl">{f.v}</dd>
+          {f.bar !== undefined ? (
+            <dd className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-hv-chip" aria-hidden>
+              <span className={`block h-full rounded-full ${f.bar === 100 ? "bg-hv-green" : "bg-hv-brand"}`} style={{ width: `${f.bar}%` }} />
+            </dd>
+          ) : (
+            f.sub && <dd className="mt-0.5 break-words text-sm text-hv-sub">{f.sub}</dd>
+          )}
+        </div>
       ))}
-    </nav>
+    </dl>
   );
 
-  /* -------------------------------- Sidebar -------------------------------- */
-  const sidebar = (
-    <StickySide className="hidden flex-col gap-6 xl:sticky xl:flex">
-      {detailsCard("")}
-
-      {toolList("")}
-
-      <LifecycleTimeline contract={data} />
-    </StickySide>
+  // Who and when: shown in the Overview tab.
+  const partiesSection = (
+    <dl className="mt-3 divide-y divide-hv-line rounded-2xl bg-hv-chip px-4 text-[15px]">
+      {[
+        { k: "Start date", v: start ?? "—" },
+        { k: "Deadline", v: end ?? "—" },
+        { k: "Created by", v: data.ownerEmail || "—" },
+        { k: "Counterparty", v: data.partyB_Email || data.counterpartyName || "Not invited yet" },
+        ...(role ? [{ k: "Your role", v: role }] : []),
+      ].map((row) => (
+        <div key={row.k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3">
+          <dt className="shrink-0 text-hv-sub">{row.k}</dt>
+          <dd className="ml-auto min-w-0 text-right font-medium text-hv-ink [overflow-wrap:anywhere]">{row.v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 
   /* ---------------------------------- Tabs --------------------------------- */
   const overviewTab = (
-    <section className="p-5 sm:p-6">
+    <section className="grid gap-8 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-1">
+      <div className="min-w-0">
       <h2 className={heading}>Summary</h2>
-      <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-hv-body">{data.summary || "No summary yet."}</p>
+      <p className="mt-3 max-w-4xl whitespace-pre-line text-[15px] leading-relaxed text-hv-body">{data.summary || "No summary yet."}</p>
 
       {keypoints.length > 0 && (
         <>
           <h2 className={`${heading} mt-8`}>Key points</h2>
-          <ul className="mt-3 grid gap-2 md:grid-cols-2">
+          <ul className="mt-3 grid gap-2 xl:grid-cols-2">
             {keypoints.map((k, idx) => {
               const isPaymentPoint = k.toLowerCase().trim().startsWith("payment:");
               return (
@@ -683,6 +853,12 @@ function ContractDetailsViewInner({
           </ul>
         </>
       )}
+      </div>
+      {/* On xl the right column shows parties and dates instead. */}
+      <div className="min-w-0 xl:hidden">
+        <h2 className={heading}>Parties and dates</h2>
+        {partiesSection}
+      </div>
     </section>
   );
 
@@ -794,12 +970,16 @@ function ContractDetailsViewInner({
     </section>
   );
 
-  // Whole amounts without ".00"; cents only when there are some.
-  const cents = (n?: number | null) => (Number.isInteger(Number(n) || 0) ? 0 : 2);
+
   const paidPercent =
     activeFinance && activeFinance.totalAmount > 0
-      ? Math.min(100, Math.round(((activeFinance.paidAmount || 0) / activeFinance.totalAmount) * 100))
+      ? Math.min(100, Math.round((paidTotal / activeFinance.totalAmount) * 100))
       : 0;
+
+  // The latest paid transaction recorded for a payment phase (older data has none).
+  const paymentFor = (idx: number) =>
+    [...(activeFinance?.transactions ?? [])].reverse().find((t) => t.milestoneIndex === idx && t.status === "paid") ?? null;
+  const methodLabel = (m?: string) => PAYMENT_METHODS.find((x) => x.key === m)?.label ?? "Other";
 
   const milestoneStatus = (milestone: FinanceMilestone, idx: number) =>
     milestone.isPaid ? (
@@ -810,7 +990,7 @@ function ContractDetailsViewInner({
       userRoles?.isContractor ? (
         <button
           type="button"
-          onClick={() => onPayMilestone?.(idx)}
+          onClick={() => setPayTarget(idx)}
           disabled={isPaying === idx}
           className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:opacity-60 sm:h-9 sm:w-auto ${focusRing}`}
         >
@@ -853,7 +1033,7 @@ function ContractDetailsViewInner({
               <span className="size-2 rounded-full bg-hv-green" /> Paid · {paidPercent}%
             </dt>
             <dd className="mt-1 break-words text-lg font-medium tracking-[-0.02em] tabular-nums text-hv-ink">
-              <Money amount={activeFinance.paidAmount || 0} currency={activeFinance.currency} digits={cents(activeFinance.paidAmount)} stacked />
+              <Money amount={paidTotal} currency={activeFinance.currency} digits={cents(paidTotal)} stacked />
             </dd>
           </div>
           <div className="min-w-0 text-right">
@@ -861,7 +1041,7 @@ function ContractDetailsViewInner({
               <span className="size-2 rounded-full bg-hv-line-strong" /> Remaining
             </dt>
             <dd className="mt-1 break-words text-lg font-medium tracking-[-0.02em] tabular-nums text-hv-ink">
-              <Money amount={activeFinance.dueAmount || 0} currency={activeFinance.currency} digits={cents(activeFinance.dueAmount)} stacked />
+              <Money amount={dueTotal} currency={activeFinance.currency} digits={cents(dueTotal)} stacked />
             </dd>
           </div>
         </dl>
@@ -900,6 +1080,20 @@ function ContractDetailsViewInner({
                       <p className="mt-0.5 text-sm text-hv-sub">
                         {milestone.isPaid ? "Was due" : "Due"} {formatDate(milestone.dueDate) ?? "—"}
                       </p>
+                      {/* The recorded transaction: when, how, and the reference */}
+                      {(() => {
+                        const tx = milestone.isPaid ? paymentFor(idx) : null;
+                        if (!tx) return null;
+                        return (
+                          <p className="mt-1 break-words text-sm text-hv-body">
+                            Paid {formatDate(tx.date)} · {methodLabel(tx.paymentMethod)}
+                            {tx.reference && <span className="text-hv-sub"> · Ref {tx.reference}</span>}
+                            {tx.description && tx.description !== (milestone.title || `Installment ${idx + 1}`) && (
+                              <span className="block text-hv-sub">“{tx.description}”</span>
+                            )}
+                          </p>
+                        );
+                      })()}
                     </div>
                     <div className="shrink-0 text-right">
                       <p className={`text-[15px] font-medium tabular-nums ${milestone.isPaid ? "text-hv-sub" : "text-hv-ink"}`}>
@@ -946,7 +1140,7 @@ function ContractDetailsViewInner({
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-hv-chip text-xs font-medium tabular-nums text-hv-sub">
                 {idx + 1}
               </span>
-              <p className="text-[15px] leading-relaxed text-hv-body">{c}</p>
+              <p className="max-w-4xl text-[15px] leading-relaxed text-hv-body">{c}</p>
             </li>
           ))}
         </ol>
@@ -954,23 +1148,115 @@ function ContractDetailsViewInner({
     </section>
   );
 
+  /* ------------------------------ Right column ----------------------------- */
+  // Wide screens only. The key numbers, the people and the tools live here; the left column keeps what to
+  // do now and the details in tabs. Below xl the same information shows inline instead (numbers row,
+  // tool chips, "Parties and dates" in Overview), never both at once.
+  const lateDeadline = daysLeft !== null && daysLeft < 0 && !closed;
+  const person = (name: string, sub: string, email?: string, me = false) => (
+    <li className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+      <span
+        className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${me ? "bg-hv-brand-soft text-hv-brand" : "bg-hv-chip text-hv-sub"}`}
+      >
+        {me ? <UserRound className="size-4" /> : initials(name)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-[15px] font-medium text-hv-ink">{name}</span>
+        <span className="block text-sm text-hv-sub [overflow-wrap:anywhere]">{email ? `${sub} · ${email}` : sub}</span>
+      </span>
+    </li>
+  );
+
+  const rail = (
+    <StickySide className="hidden flex-col gap-4 xl:sticky xl:flex">
+      {/* At a glance: value, payments by phase, dates */}
+      <section aria-label="At a glance" className="rounded-[1.75rem] bg-hv-ink p-6 text-white">
+        <p className="text-sm text-white/60">Contract value</p>
+        <p className="mt-1 break-words text-[2rem] font-normal leading-tight tracking-[-0.045em] tabular-nums">
+          {activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} stacked /> : "Not set"}
+        </p>
+
+        {phases.length > 0 && (
+          <div className="mt-5">
+            <div className="flex gap-1" aria-hidden>
+              {phases.map((m, idx) => (
+                <span key={idx} className={`h-1.5 flex-1 rounded-full ${m.isPaid ? "bg-hv-green" : isStarted && idx === nextDueIdx ? "bg-white/60" : "bg-white/15"}`} />
+              ))}
+            </div>
+            <p className="mt-2 flex flex-wrap justify-between gap-x-3 text-sm text-white/70">
+              <span>{isStarted ? `${paidMilestonesCount} of ${totalMilestones} paid` : `${totalMilestones} payments planned`}</span>
+              {isStarted && (
+                <span className="tabular-nums text-white">
+                  <Money amount={paidTotal} currency={activeFinance?.currency} digits={0} />
+                </span>
+              )}
+            </p>
+          </div>
+        )}
+
+        <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-white/10 pt-5">
+          <div className="min-w-0">
+            <dt className="text-xs text-white/50">Starts</dt>
+            <dd className="mt-0.5 text-[15px] font-medium">{start ?? "Not set"}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs text-white/50">Deadline</dt>
+            <dd className="mt-0.5 text-[15px] font-medium">{end ?? "Not set"}</dd>
+            {deadlineNote && <dd className={`text-xs ${lateDeadline ? "text-red-300" : "text-white/60"}`}>{deadlineNote}</dd>}
+          </div>
+        </dl>
+      </section>
+
+      {/* Parties */}
+      <section aria-labelledby="rail-parties" className={tile}>
+        <h2 id="rail-parties" className={`${heading} mb-3`}>
+          Parties
+        </h2>
+        <ul className="divide-y divide-hv-line">
+          {person(isOwner ? "You" : otherName, "Created it", data.ownerEmail || undefined, !!isOwner)}
+          {person(
+            isOwner ? (data.partyB_Email || data.counterpartyName ? otherName : "Not invited yet") : "You",
+            "Counterparty",
+            data.partyB_Email || undefined,
+            !isOwner,
+          )}
+        </ul>
+      </section>
+
+      {/* Tools */}
+      <nav className="rounded-[1.75rem] bg-hv-card p-2" aria-label="Contract tools">
+        {tools.map(({ key, icon: Icon, title, href }) => (
+          <Link
+            key={key}
+            href={href}
+            className={`group flex items-center gap-3 rounded-2xl px-4 py-3.5 transition-colors hover:bg-hv-chip ${focusRing}`}
+          >
+            <Icon className="size-[18px] shrink-0 text-hv-sub" />
+            <span className="flex-1 text-[15px] font-medium text-hv-ink">{title}</span>
+            <ArrowUpRight className="size-4 text-hv-muted transition-colors group-hover:text-hv-ink" />
+          </Link>
+        ))}
+      </nav>
+    </StickySide>
+  );
+
   /* --------------------------------- Render -------------------------------- */
   return (
     <PageShell>
+      {/* Header across the top; below it the main column (what to do now, then the details in tabs) and,
+          on wide screens, the right column (numbers, parties, tools). Same page width as the other pages. */}
       {header}
-
-      {/* The page scrolls as a whole; on wide screens the right column stays pinned beside it. */}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          {renewalBanner}
           {notice}
           {topContent}
-          {detailsDropdown}
-          {toolList("xl:hidden")}
+          {nextStep}
+          <div className="xl:hidden">{factsStrip}</div>
 
           {/* Pinned strip in the page colour, so scrolled content never shows beside the tabs. */}
-          <div className="xl:sticky xl:-top-8 xl:z-20 xl:-my-3 xl:py-3" style={{ backgroundColor: "var(--hv-chip)" }}>
+          <div className="md:sticky md:-top-8 md:z-20 md:-my-3 md:py-3" style={{ backgroundColor: "var(--hv-chip)" }}>
           <div
+            ref={tabListRef}
             role="tablist"
             aria-label="Contract sections"
             className="flex w-full gap-1 rounded-full bg-hv-card p-1.5 hv-scroll-x sm:inline-flex sm:w-fit sm:max-w-full"
@@ -1009,15 +1295,14 @@ function ContractDetailsViewInner({
           >
             {activeTab === "overview" && overviewTab}
             {activeTab === "payments" && (isEditing ? paymentsEditor : paymentsView)}
+            {activeTab === "closeout" && closeOutTab}
             {activeTab === "document" && (documentTabContent ?? documentTab)}
             {activeTab === "clauses" && clausesTab}
+            {activeTab === "history" && <LifecycleTimeline contract={data} className="bg-transparent!" />}
           </div>
-
-          {/* Below xl the sidebar is hidden: the history goes under the tabs. */}
-          <LifecycleTimeline contract={data} className="xl:hidden" />
         </div>
 
-        {sidebar}
+        {rail}
       </div>
 
       {/* Room so the last content isn't hidden behind the phone action bar. */}
@@ -1093,6 +1378,39 @@ function ContractDetailsViewInner({
             Cancel
           </button>
         </Sheet>
+      )}
+
+      {/* ---------- End early ---------- */}
+      {endOpen && onRequestTerminate && (
+        <EndEarlyDialog
+          agreeing={theyAskedToEnd}
+          otherName={otherName}
+          theirReason={theirEndRequest?.note}
+          paidCount={paidMilestonesCount}
+          totalCount={totalMilestones}
+          paidAmount={paidTotal}
+          dueAmount={dueTotal}
+          currency={activeFinance?.currency}
+          onClose={() => setEndOpen(false)}
+          onSubmit={async (note) => {
+            await onRequestTerminate({ note });
+            setEndOpen(false);
+          }}
+        />
+      )}
+
+      {/* ---------- Record payment ---------- */}
+      {payTarget !== null && activeFinance?.milestones?.[payTarget] && onPayMilestone && (
+        <PayDialog
+          milestone={activeFinance.milestones[payTarget]}
+          index={payTarget}
+          currency={activeFinance.currency}
+          onClose={() => setPayTarget(null)}
+          onSubmit={async (details) => {
+            await onPayMilestone(payTarget, details);
+            setPayTarget(null);
+          }}
+        />
       )}
 
       {/* ---------- Confirm sheet ---------- */}
@@ -1279,5 +1597,272 @@ function Sheet({ label, onClose, children }: { label: string; onClose: () => voi
         {children}
       </div>
     </div>
+  );
+}
+
+/** Local date as yyyy-mm-dd (for <input type="date">). */
+const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * "Record payment": shown before a payment phase is marked as paid. The phase is paid in full; the
+ * contractor says when, how, and (optionally) the bank/UPI reference and a note.
+ */
+function PayDialog({
+  milestone,
+  index,
+  currency,
+  onClose,
+  onSubmit,
+}: {
+  milestone: FinanceMilestone;
+  index: number;
+  currency?: string;
+  onClose: () => void;
+  onSubmit: (details: PaymentDetails) => Promise<void>;
+}) {
+  const today = isoDay();
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [paidOn, setPaidOn] = useState(today);
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const needsRef = method !== null && method !== "cash";
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!method) return setError("Choose how it was paid.");
+    if (!paidOn || paidOn > today) return setError("Enter a payment date that isn't in the future.");
+    setBusy(true);
+    setError("");
+    try {
+      await onSubmit({ method, paidOn, reference: reference.trim() || undefined, note: note.trim() || undefined });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't record the payment.");
+      setBusy(false);
+    }
+  };
+
+  const field = "mt-1.5 w-full rounded-xl bg-hv-chip px-3.5 py-3 text-[15px] text-hv-ink outline-none transition focus:bg-white focus:outline-2 focus:outline-hv-brand";
+
+  return (
+    <Sheet label="Record payment" onClose={busy ? () => {} : onClose}>
+      <form onSubmit={submit} className="max-h-[80dvh] overflow-y-auto px-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-xl font-medium tracking-[-0.03em] text-hv-ink">Record payment</h2>
+            <p className="mt-0.5 break-words text-sm text-hv-sub">
+              {milestone.title || `Installment ${index + 1}`}
+              {formatDate(milestone.dueDate) ? ` · due ${formatDate(milestone.dueDate)}` : ""}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className={`grid size-9 shrink-0 place-items-center rounded-full text-hv-sub hover:bg-hv-chip ${focusRing}`}>
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="mt-5 rounded-2xl bg-hv-brand-soft px-4 py-3">
+          <p className="text-sm text-hv-sub">Amount received</p>
+          <p className="mt-0.5 text-2xl font-normal tracking-[-0.04em] tabular-nums text-hv-ink">
+            <Money amount={milestone.amount} currency={currency} digits={Number.isInteger(milestone.amount) ? 0 : 2} />
+          </p>
+          <p className="mt-0.5 text-xs text-hv-sub">This phase is recorded as paid in full.</p>
+        </div>
+
+        <fieldset className="mt-5">
+          <legend className="text-sm font-medium text-hv-ink">How was it paid?</legend>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {PAYMENT_METHODS.map((m) => {
+              const on = method === m.key;
+              return (
+                <button
+                  key={m.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setMethod(m.key);
+                    setError("");
+                  }}
+                  className={`h-11 rounded-xl px-3 text-sm font-medium transition-colors ${focusRing} ${
+                    on ? "bg-hv-ink text-white" : "bg-hv-chip text-hv-ink hover:bg-hv-line"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-sm font-medium text-hv-ink">Paid on</span>
+            <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={field} />
+          </label>
+          <label className="block">
+            <span className="text-sm font-medium text-hv-ink">
+              Reference <span className="font-normal text-hv-muted">(optional)</span>
+            </span>
+            <input
+              type="text"
+              maxLength={100}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder={method === "upi" ? "UPI transaction ID" : method === "bank_transfer" ? "UTR / reference no." : method === "card" ? "Card transaction ID" : "Receipt or reference no."}
+              className={field}
+            />
+          </label>
+        </div>
+        {needsRef && !reference.trim() && <p className="mt-1.5 text-xs text-hv-muted">Adding the reference makes the payment easy to trace later.</p>}
+
+        <label className="mt-4 block">
+          <span className="text-sm font-medium text-hv-ink">
+            Note <span className="font-normal text-hv-muted">(optional)</span>
+          </span>
+          <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything worth remembering about this payment" className={`${field} resize-none`} />
+        </label>
+
+        {error && (
+          <p role="alert" className="mt-4 rounded-xl bg-hv-red-soft px-3.5 py-2.5 text-sm text-hv-red">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onClose} disabled={busy} className={btnLine}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy || !method} className={btnInk}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {busy ? "Saving" : "Confirm payment"}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/**
+ * "End early": asking to end an active contract (with a reason the other side sees), or agreeing to
+ * their request. Says plainly what happens to the payments and that it can't be undone.
+ */
+function EndEarlyDialog({
+  agreeing,
+  otherName,
+  theirReason,
+  paidCount,
+  totalCount,
+  paidAmount,
+  dueAmount,
+  currency,
+  onClose,
+  onSubmit,
+}: {
+  agreeing: boolean;
+  otherName: string;
+  theirReason?: string;
+  paidCount: number;
+  totalCount: number;
+  paidAmount: number;
+  dueAmount: number;
+  currency?: string;
+  onClose: () => void;
+  onSubmit: (note?: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const dueCount = totalCount - paidCount;
+  const money = (n: number) => <Money amount={n} currency={currency} digits={Number.isInteger(n) ? 0 : 2} />;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!agreeing && reason.trim().length < 5) return setError(`Tell ${otherName} why, in a few words.`);
+    setBusy(true);
+    setError("");
+    try {
+      await onSubmit(reason.trim() || undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setBusy(false);
+    }
+  };
+
+  const points: React.ReactNode[] = [
+    agreeing ? "The contract is terminated as soon as you agree." : `${otherName} is asked to agree. Until they do, nothing changes and you can take it back.`,
+    totalCount > 0 ? (
+      <>
+        {paidCount} of {totalCount} payments ({money(paidAmount)}) stay on record.
+        {dueCount > 0 && <> The {dueCount === 1 ? "unpaid one" : `${dueCount} unpaid ones`} ({money(dueAmount)}) will no longer be due, so settle anything owed for work already done first.</>}
+      </>
+    ) : (
+      "There's no payment schedule to settle."
+    ),
+    "Once both of you agree it can't be undone. The contract stays as a record and can be renewed later.",
+  ];
+
+  return (
+    <Sheet label={agreeing ? "Agree to end early" : "Ask to end early"} onClose={busy ? () => {} : onClose}>
+      <form onSubmit={submit} className="max-h-[80dvh] overflow-y-auto px-2">
+        <div className="flex items-start justify-between gap-3">
+          <span className="grid size-12 place-items-center rounded-full bg-hv-red-soft text-hv-red">
+            <ShieldAlert className="size-5" />
+          </span>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className={`grid size-9 shrink-0 place-items-center rounded-full text-hv-sub hover:bg-hv-chip ${focusRing}`}>
+            <X className="size-4" />
+          </button>
+        </div>
+        <h2 className="mt-4 text-xl font-medium tracking-[-0.03em] text-hv-ink">{agreeing ? "End this contract now?" : "Ask to end this contract early?"}</h2>
+
+        {agreeing && (
+          <div className="mt-3 rounded-2xl bg-hv-chip px-4 py-3 text-sm">
+            <p className="text-hv-sub">{otherName}&apos;s reason</p>
+            <p className="mt-0.5 break-words text-hv-ink">{theirReason ? `“${theirReason}”` : "No reason given."}</p>
+          </div>
+        )}
+
+        <ul className="mt-4 space-y-2.5 text-[15px] leading-relaxed text-hv-body">
+          {points.map((p, i) => (
+            <li key={i} className="flex gap-2.5">
+              <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-hv-line-strong" aria-hidden />
+              <span className="min-w-0">{p}</span>
+            </li>
+          ))}
+        </ul>
+
+        <label className="mt-5 block">
+          <span className="text-sm font-medium text-hv-ink">
+            {agreeing ? "Note" : "Reason"} {agreeing && <span className="font-normal text-hv-muted">(optional)</span>}
+          </span>
+          <textarea
+            rows={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+              setError("");
+            }}
+            placeholder={agreeing ? "Anything to add for the record" : `Why you want to stop. ${otherName} sees this.`}
+            className="mt-1.5 w-full resize-none rounded-xl bg-hv-chip px-3.5 py-3 text-[15px] text-hv-ink outline-none transition focus:bg-white focus:outline-2 focus:outline-hv-brand"
+          />
+        </label>
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-xl bg-hv-red-soft px-3.5 py-2.5 text-sm text-hv-red">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onClose} disabled={busy} className={btnLine}>
+            {agreeing ? "Not now" : "Cancel"}
+          </button>
+          <button type="submit" disabled={busy} className={`${btnInk} bg-hv-red! hover:bg-hv-red! hover:opacity-90`}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {busy ? "Sending" : agreeing ? "End contract" : "Send request"}
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }

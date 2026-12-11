@@ -5,10 +5,10 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
+
 import { Check, Clock, PenLine } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
-import { LogoUpload, focusRing } from "@/components/contract/ui";
+import { LogoUpload, NextStepCard } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
 
 export default function NegotiateContractPage() {
@@ -70,22 +70,15 @@ export default function NegotiateContractPage() {
         ? { tone: "go", text: data.currentTurn === me ? "It's your turn. Review the contract, then approve it or propose changes." : `${other} is reviewing it. You can still approve the current version.`, cta: "Review and approve" }
         : { tone: "wait", text: `You approved the latest version. Waiting for ${other} to approve or propose changes.`, cta: "Open negotiation" };
 
+  // Same "next step" card as every other contract page. Its action ("Review and approve") is the page's
+  // primary action, shown once: in the header on larger screens and in the bottom bar on phones.
   const statusBar = status && (
-    <div className={`flex flex-col gap-3 rounded-[1.75rem] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 ${status.tone === "go" ? "bg-hv-green-soft" : "bg-hv-card"}`}>
-      <p className="flex items-start gap-3 text-[15px] text-hv-body">
-        {status.tone === "go" ? <Check className="mt-0.5 size-5 shrink-0 text-hv-green" /> : <Clock className="mt-0.5 size-5 shrink-0 text-amber-500" />}
-        {status.text}
-      </p>
-      <Link
-        href={editorHref}
-        className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-medium transition-colors ${focusRing} ${
-          status.tone === "go" ? "bg-hv-green text-white hover:opacity-90" : "text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:bg-hv-chip"
-        }`}
-      >
-        {status.tone === "go" ? <Check className="size-4" /> : <PenLine className="size-4" />}
-        {status.cta}
-      </Link>
-    </div>
+    <NextStepCard
+      tone={status.tone === "go" ? "green" : "plain"}
+      icon={status.tone === "go" ? Check : Clock}
+      title={status.tone === "go" ? "Your move" : `Waiting for ${other}`}
+      body={status.text}
+    />
   );
 
   return (

@@ -68,6 +68,56 @@ export function PageShell({ children, fill = false }: { children: React.ReactNod
   );
 }
 
+/** Small pill button used inside cards (Next step, Close out). */
+export const pillBtn = (tone: "line" | "ink" | "green" | "red") =>
+  `inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-medium transition-colors disabled:opacity-50 ${focusRing} ${
+    tone === "ink"
+      ? "bg-hv-brand text-white hover:bg-hv-brand-deep"
+      : tone === "green"
+        ? "bg-hv-green text-white hover:opacity-90"
+        : tone === "red"
+          ? "bg-hv-red text-white hover:opacity-90"
+          : "bg-hv-card text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:bg-hv-chip"
+  }`;
+
+/**
+ * The one "where it stands / what to do now" card under a contract's header. Every contract page uses
+ * it (active, closed, in negotiation), so the status always looks and reads the same.
+ */
+export function NextStepCard({
+  tone,
+  icon: Icon,
+  title,
+  body,
+  action,
+}: {
+  tone: "brand" | "green" | "red" | "amber" | "plain";
+  icon: React.ComponentType<{ className?: string }>;
+  title: React.ReactNode;
+  body?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  const bg = { brand: "bg-hv-brand-soft", green: "bg-hv-green-soft", red: "bg-hv-red-soft", amber: "bg-amber-50", plain: "bg-hv-card" }[tone];
+  const fg = { brand: "text-hv-brand", green: "text-hv-green", red: "text-hv-red", amber: "text-amber-600", plain: "text-hv-sub" }[tone];
+  return (
+    <section
+      aria-label="Next step"
+      className={`flex flex-col gap-4 rounded-[1.75rem] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5 ${bg}`}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span className={`grid size-9 shrink-0 place-items-center rounded-full bg-white ${fg}`}>
+          <Icon className="size-[18px]" />
+        </span>
+        <div className="min-w-0 pt-0.5">
+          <p className="break-words text-[15px] font-medium text-hv-ink">{title}</p>
+          {body && <p className="mt-0.5 break-words text-sm text-hv-body">{body}</p>}
+        </div>
+      </div>
+      {action && <div className="flex shrink-0 flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">{action}</div>}
+    </section>
+  );
+}
+
 /** Height every main panel gets on xl when the window is short, so panels never get squashed. */
 export const fillMin = "xl:min-h-[26rem]";
 

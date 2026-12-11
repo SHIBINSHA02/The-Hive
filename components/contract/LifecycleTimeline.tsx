@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Check, FilePlus2, Play, RefreshCw, Send, X, type LucideIcon } from "lucide-react";
 import type { Contract, ContractLink, TimelineStep } from "@/types/contract";
 import { formatDate, getContractHref, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
 import { focusRing } from "./ui";
@@ -31,16 +31,17 @@ const LABELS: Record<TimelineStep["type"], string> = {
   renew: "Renewed it as a new contract",
 };
 
-// Steps that change the stage get a coloured dot; the rest are small grey ones.
-const MILESTONE: Partial<Record<TimelineStep["type"], string>> = {
-  created: "bg-hv-muted",
-  renewed_from: "bg-hv-brand",
-  send: "bg-amber-500",
-  activate: "bg-hv-brand",
-  complete: "bg-hv-green",
-  terminate: "bg-hv-red",
-  end_negotiation: "bg-hv-red",
-  renew: "bg-hv-brand",
+// Steps that change the stage get an icon marker in the app's own tones; the rest are small grey dots.
+// Colour says how it went (brand: moving forward, green: done, red: ended), the icon says what happened.
+const MILESTONE: Partial<Record<TimelineStep["type"], { icon: LucideIcon; tone: string }>> = {
+  created: { icon: FilePlus2, tone: "bg-hv-chip text-hv-sub" },
+  renewed_from: { icon: RefreshCw, tone: "bg-hv-brand-soft text-hv-brand" },
+  send: { icon: Send, tone: "bg-hv-brand-soft text-hv-brand" },
+  activate: { icon: Play, tone: "bg-hv-brand text-white" },
+  complete: { icon: Check, tone: "bg-hv-green text-white" },
+  terminate: { icon: X, tone: "bg-hv-red text-white" },
+  end_negotiation: { icon: X, tone: "bg-hv-red-soft text-hv-red" },
+  renew: { icon: RefreshCw, tone: "bg-hv-brand-soft text-hv-brand" },
 };
 
 const COLLAPSED = 6;
@@ -80,21 +81,28 @@ export default function LifecycleTimeline({ contract, className = "" }: { contra
 
       <ol className="mt-4">
         {shown.map((s, i) => {
-          const dot = MILESTONE[s.type];
+          const mark = MILESTONE[s.type];
           const last = i === shown.length - 1;
           const person = who(s);
           return (
             <li key={`${s.type}-${i}`} className="relative flex gap-3 pb-4 last:pb-0">
-              {!last && <span aria-hidden="true" className="absolute bottom-0 left-[0.4375rem] top-5 w-px bg-hv-line" />}
-              <span className="relative mt-1.5 grid size-[0.9375rem] shrink-0 place-items-center">
-                <span className={`rounded-full ${dot ? `size-3 ${dot}` : "size-2 bg-hv-line-strong"}`} />
+              {!last && <span aria-hidden="true" className="absolute bottom-0 left-[0.8125rem] top-7 w-px bg-hv-line" />}
+              <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center">
+                {mark ? (
+                  <span className={`grid size-7 place-items-center rounded-full ${mark.tone}`}>
+                    <mark.icon className="size-3.5" strokeWidth={2.25} />
+                  </span>
+                ) : (
+                  <span className="size-2 rounded-full bg-hv-line-strong" />
+                )}
               </span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-sm leading-snug ${dot ? "font-medium text-hv-ink" : "text-hv-body"}`}>
+              <div className="min-w-0 flex-1 pt-1">
+                <p className={`text-sm leading-snug ${mark ? "font-medium text-hv-ink" : "text-hv-body"}`}>
                   {person && <span className="font-medium text-hv-ink">{person} </span>}
                   {person ? label(s).replace(/^./, (c) => c.toLowerCase()) : label(s)}
                 </p>
-                <p className="text-xs text-hv-sub">{s.at ? formatDate(s.at) : "Date not recorded"}</p>
+                {/* Older contracts have steps without a date; leave the line out rather than repeat "not recorded". */}
+                {s.at && <p className="mt-0.5 text-xs text-hv-sub">{formatDate(s.at)}</p>}
                 {s.note && s.note !== "Request withdrawn" && <p className="mt-1 break-words text-xs text-hv-sub">{s.note}</p>}
               </div>
             </li>

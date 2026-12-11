@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, Circle, GitCompare, Loader2, LogOut, RefreshCw, Send, Undo2, X } from "lucide-react";
+import { ArrowUpRight, Check, Circle, Clock, GitCompare, Loader2, LogOut, RefreshCw, Send, Undo2, X } from "lucide-react";
 import { getContractHref } from "@/components/dashboard/contractStatus";
 import { Contract, ContractVersionView } from "@/types/contract";
 import { btnInk, btnLine, focusRing, tile } from "@/components/contract/ui";
@@ -127,7 +127,13 @@ export default function NegotiationControls({
     <section className={tile}>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <span className={`mt-2.5 size-2.5 shrink-0 rounded-full ${isMyTurn || canApprove ? "bg-hv-green" : "bg-amber-500"}`} />
+          {/* Your move: green check. Waiting on them: grey clock. */}
+          <span
+            aria-hidden="true"
+            className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-full ${isMyTurn || canApprove ? "bg-hv-green-soft text-hv-green" : "bg-hv-chip text-hv-sub"}`}
+          >
+            {isMyTurn || canApprove ? <Check className="size-3.5" strokeWidth={2.5} /> : <Clock className="size-3.5" />}
+          </span>
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 text-lg font-medium tracking-[-0.02em] text-hv-ink">
               {title}

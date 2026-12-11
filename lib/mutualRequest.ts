@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
+import Financial from "@/db/models/Finance";
 import { getContractAndRole } from "@/lib/contractAuth";
 import { canDo, sideOf, transition } from "@/lib/contractLifecycle";
 import { notifyParties } from "@/lib/contractNotify";
@@ -50,6 +51,21 @@ export async function handleMutualRequest(req: Request, id: string, kind: Kind) 
     }
 
     if (d[mine]) return NextResponse.json({ error: "You've already asked. Waiting for the other party." }, { status: 409 });
+
+    // A contract is completed only after every payment phase is paid (ending early has no such rule).
+    if (kind === "completion") {
+      const finance = (await Financial.findOne({ contract: doc._id }).lean()) as { milestones?: { isPaid?: boolean }[] } | null;
+      const milestones = finance?.milestones ?? [];
+      const due = milestones.filter((m) => !m.isPaid).length;
+      if (due > 0) {
+        return NextResponse.json(
+          {
+            error: `${due} of ${milestones.length} ${milestones.length === 1 ? "payment is" : "payments are"} still due. Mark every payment as paid before completing the contract.`,
+          },
+          { status: 409 },
+        );
+      }
+    }
 
     d[mine] = true;
     transition(doc as never, kind === "termination" ? "request_termination" : "request_completion", clerkId, {

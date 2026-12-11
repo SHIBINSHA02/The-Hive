@@ -8,6 +8,12 @@ export interface ITransaction {
   paymentMethod: "bank_transfer" | "upi" | "card" | "cash" | "wallet" | "other";
   status: "pending" | "paid" | "failed" | "refunded";
   date: Date;
+  /** The payment phase (milestone) this transaction paid. */
+  milestoneIndex?: number;
+  /** The payer's reference: bank UTR, UPI or card transaction ID, cheque number. */
+  reference?: string;
+  /** Clerk ID of whoever recorded it. */
+  recordedBy?: string;
 }
 
 export interface IMilestone {
@@ -66,6 +72,10 @@ const TransactionSchema = new Schema({
     type: Date,
     default: Date.now,
   },
+
+  milestoneIndex: Number,
+  reference: String,
+  recordedBy: String,
 });
 
 const MilestoneSchema = new Schema({
