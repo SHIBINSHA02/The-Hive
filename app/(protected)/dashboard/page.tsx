@@ -357,7 +357,7 @@ function Skeleton() {
 // A calm white header: date and greeting on the left, the two actions on the right, and three small
 // number tiles underneath that link to where each number comes from.
 
-const heroBtnInk = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-brand px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`;
+const heroBtnInk = `inline-flex h-12 items-center justify-start gap-2 rounded-full bg-hv-brand px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`;
 
 function Hero({
   greeting,
