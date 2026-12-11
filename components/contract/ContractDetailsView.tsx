@@ -850,10 +850,10 @@ function ContractDetailsViewInner({
       </div>
 
       {/* Room so the last content isn't hidden behind the phone action bar. */}
-      <div className="h-16 md:hidden" aria-hidden="true" />
+      <div className="h-[calc(4.5rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden="true" />
 
-      {/* ---------- Phone action bar (above the bottom navigation) ---------- */}
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 px-3 pb-2 md:hidden">
+      {/* ---------- Phone action bar (the app's bottom tabs are hidden on contract pages) ---------- */}
+      <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden">
         <div className="flex items-center gap-1.5 rounded-full bg-hv-card/95 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)] ring-1 ring-hv-line backdrop-blur">
           {primary ? (
             <>

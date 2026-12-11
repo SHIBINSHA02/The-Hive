@@ -13,6 +13,9 @@ import { usePathname } from "next/navigation";
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const pathname = usePathname();
+  // A single contract (and its document, conversation, risk check, editor) is a drill-down with its own
+  // action bar at the bottom on phones, so the app's bottom tabs are hidden there.
+  const hideBottomNav = /^\/dashboard\/mycontracts\/(draft|negotiate|onprogress|other)\/[^/]+/.test(pathname ?? "");
 
   // Each page starts at the top: <main> keeps its scroll position across client navigations otherwise.
   useEffect(() => {
@@ -25,6 +28,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
+        onOpenMenu={hideBottomNav ? () => setIsSidebarOpen(true) : undefined}
       />
 
       {/* Main Content Area */}
@@ -32,12 +36,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           and their last content are never hidden behind it. pt-20 clears the fixed mobile top bar (h-16). */}
       <main
         id="app-main"
-        className="mb-[calc(4rem+env(safe-area-inset-bottom))] min-w-0 flex-1 overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-20 md:mb-0 md:p-8"
+        className={`${hideBottomNav ? "" : "mb-[calc(4rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-20 md:mb-0 md:p-8`}
       >
         <PreferencesProvider>{children}</PreferencesProvider>
       </main>
 
-      <BottomNav moreOpen={isSidebarOpen} onMore={() => setIsSidebarOpen((open) => !open)} />
+      {!hideBottomNav && <BottomNav moreOpen={isSidebarOpen} onMore={() => setIsSidebarOpen((open) => !open)} />}
     </div>
     
   );

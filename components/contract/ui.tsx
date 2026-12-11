@@ -84,7 +84,7 @@ export function useToast() {
   const toast = t && (
     <div
       role="status"
-      className={`hive-site ${hiveFontVars} fixed bottom-[calc(9rem+env(safe-area-inset-bottom))] left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white shadow-lg motion-safe:animate-[hv-up_0.3s_ease-out_both] md:bottom-6 ${
+      className={`hive-site ${hiveFontVars} fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white shadow-lg motion-safe:animate-[hv-up_0.3s_ease-out_both] md:bottom-6 ${
         t.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
       }`}
     >

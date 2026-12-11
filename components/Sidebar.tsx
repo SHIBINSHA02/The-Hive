@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { Menu as MenuIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   X,
@@ -44,16 +45,19 @@ function isActive(pathname: string, href: string) {
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Shows a menu button in the phone top bar (for pages where the bottom nav, and its "More", is hidden). */
+  onOpenMenu?: () => void;
 }
 
-export default function Sidebar({ isOpen, onClose }: SidebarProps) {
+export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
   const { user } = useUser();
   const pathname = usePathname() ?? "";
 
   return (
     <>
       {/* ================= MOBILE TOP NAV ================= */}
-      {/* The menu opens from "More" in the bottom nav (components/BottomNav.tsx). */}
+      {/* The menu opens from "More" in the bottom nav (components/BottomNav.tsx), or from the button here
+          on pages without the bottom nav. */}
       <div className="fixed top-0 left-0 right-0 h-16 bg-white flex items-center justify-between px-4 z-30 md:hidden">
         <Link href="/" className="flex items-center">
           <Image
@@ -64,6 +68,16 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             className="object-contain"
           />
         </Link>
+        {onOpenMenu && (
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Open menu"
+            className="grid size-10 place-items-center rounded-full text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-zinc-950"
+          >
+            <MenuIcon className="size-5" />
+          </button>
+        )}
       </div>
 
       {/* ================= OVERLAY ================= */}
