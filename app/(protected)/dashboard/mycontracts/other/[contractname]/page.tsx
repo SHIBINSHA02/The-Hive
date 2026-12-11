@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
-import { btnLine } from "@/components/contract/ui";
+import { useToast } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
 
 export default function OtherContractPage() {
@@ -16,6 +16,7 @@ export default function OtherContractPage() {
   const [finance, setFinance] = useState<Financial | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { toast, showToast } = useToast();
 
   const fetchData = useCallback(async () => {
     try {
@@ -30,8 +31,8 @@ export default function OtherContractPage() {
       const json = await res.json();
       setData(json.contract);
       setFinance(json.finance ?? null);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
@@ -42,34 +43,43 @@ export default function OtherContractPage() {
   }, [fetchData]);
 
   const handleDelete = async () => {
-    if (!confirm("Are you sure you want to permanently delete this contract? This action cannot be undone.")) return;
     try {
       const res = await fetch(`/api/contracts/${contractId}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete contract");
       router.push("/dashboard/mycontracts");
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
     }
   };
 
   return (
-    <ContractDetailsView 
-      contractId={contractId}
-      data={data}
-      finance={finance}
-      loading={loading}
-      error={error}
-      headerActions={
-        data?.contractStatus === "terminated" && data.viewerRole === "owner" && (
-          <button
-            onClick={handleDelete}
-            className={`${btnLine} text-hv-red`}
-          >
-            <Trash2 className="size-4" />
-            Delete Contract
-          </button>
-        )
-      }
-    />
+    <>
+      <ContractDetailsView
+        contractId={contractId}
+        data={data}
+        finance={finance}
+        loading={loading}
+        error={error}
+        actions={
+          data?.contractStatus === "terminated" && data.viewerRole === "owner"
+            ? [
+                {
+                  key: "delete",
+                  label: "Delete contract",
+                  icon: Trash2,
+                  tone: "danger",
+                  onClick: handleDelete,
+                  confirm: {
+                    title: "Delete this contract?",
+                    body: "It will be permanently removed for you. This can't be undone.",
+                    confirmLabel: "Delete contract",
+                  },
+                },
+              ]
+            : []
+        }
+      />
+      {toast}
+    </>
   );
 }

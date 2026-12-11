@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import { Contract, Financial } from "@/types/contract";
-import { Loader2, Edit3, Mail, Trash2 } from "lucide-react";
-import ContractDetailsView from "@/components/contract/ContractDetailsView";
-import { LogoUpload, btnInk, btnLine } from "@/components/contract/ui";
+import { Edit3, Mail, Trash2 } from "lucide-react";
+import ContractDetailsView, { type ContractAction } from "@/components/contract/ContractDetailsView";
+import { LogoUpload, useToast } from "@/components/contract/ui";
 
 interface ContractDetailsResponse {
   contract: Contract;
@@ -27,9 +26,6 @@ export default function DraftContractDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [isAgreeing, setIsAgreeing] = useState(false);
-  const [isSigning, setIsSigning] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
 
@@ -51,8 +47,8 @@ export default function DraftContractDetailsPage() {
         setData(json.contract);
         setFinance(json.finance ?? null);
         setViewerRole(json.role);
-      } catch (err: any) {
-        setError(err.message || "Something went wrong");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Something went wrong");
       } finally {
         setLoading(false);
       }
@@ -64,106 +60,119 @@ export default function DraftContractDetailsPage() {
 
 
 
+  const { toast, showToast } = useToast();
+  const counterpartyEmail = data?.partyB_Email?.includes("@") ? data.partyB_Email : null;
+
   const handleSendInvite = async () => {
-    if (!data?.partyB_Email || !data.partyB_Email.includes("@")) {
-      alert("Please set a valid counterparty email in the 'Edit Draft' page first.");
+    if (!counterpartyEmail) {
+      showToast("error", "Add the other party's email in Edit draft first.");
       return;
     }
-
-    if (!window.confirm(`Are you sure you want to send this contract to ${data.partyB_Email} for review?`)) {
-      return;
-    }
-
     setIsSendingInvite(true);
     try {
       const res = await fetch(`/api/contracts/${contractId}/invite`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: data.partyB_Email }),
+        body: JSON.stringify({ email: counterpartyEmail }),
       });
-
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || "Failed to send invite");
       }
-
       router.push(`/dashboard/mycontracts/negotiate/${contractId}`);
-    } catch (err: any) {
-      alert(err.message || "Something went wrong sending the invite.");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Something went wrong sending the invite.");
     } finally {
       setIsSendingInvite(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!confirm("Are you sure you want to permanently delete this draft? This action cannot be undone.")) return;
     try {
       setIsDeleting(true);
       const res = await fetch(`/api/contracts/${contractId}`, { method: "DELETE" });
       if (!res.ok) {
-        const errorData = await res.json();
+        const errorData = await res.json().catch(() => ({}));
         throw new Error(errorData.error || "Failed to delete draft");
       }
       router.push("/dashboard/mycontracts");
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Couldn't delete the draft.");
     } finally {
       setIsDeleting(false);
     }
   };
 
+  const actions: ContractAction[] =
+    viewerRole === "owner"
+      ? [
+          {
+            key: "edit",
+            label: "Edit draft",
+            icon: Edit3,
+            href: `/dashboard/mycontracts/draft/${encodeURIComponent(contractId)}/edit`,
+          },
+          {
+            key: "delete",
+            label: "Delete",
+            icon: Trash2,
+            tone: "danger",
+            busy: isDeleting,
+            onClick: handleDelete,
+            confirm: {
+              title: "Delete this draft?",
+              body: "The draft and everything in it will be permanently deleted. This can't be undone.",
+              confirmLabel: "Delete draft",
+            },
+          },
+          {
+            key: "send",
+            label: "Send for review",
+            icon: Mail,
+            tone: "primary",
+            busy: isSendingInvite,
+            onClick: handleSendInvite,
+            confirm: counterpartyEmail
+              ? {
+                  title: "Send for review?",
+                  body: `${counterpartyEmail} will get an invitation to review this contract. You can keep negotiating the terms after that.`,
+                  confirmLabel: "Send invite",
+                }
+              : undefined,
+          },
+        ]
+      : [];
+
   return (
-    <ContractDetailsView
-      contractId={contractId}
-      data={data}
-      finance={finance}
-      loading={loading}
-      error={error}
-      logoOverlay={viewerRole === "owner" && (
-        <LogoUpload
-          onFile={async (dataUrl) => {
-            setData((prev) => (prev ? { ...prev, companyLogoUrl: dataUrl } : null));
-            try {
-              await fetch(`/api/contracts/${contractId}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ companyLogoUrl: dataUrl }),
-              });
-            } catch (err) {
-              console.error("Failed to update logo", err);
-            }
-          }}
-        />
-      )}
-      headerActions={viewerRole === "owner" && (
-        <>
-          <Link
-            href={`/dashboard/mycontracts/draft/${encodeURIComponent(contractId)}/edit`}
-            className={btnLine}
-          >
-            <Edit3 className="size-4" />
-            Edit Draft
-          </Link>
-
-          <button
-            onClick={handleSendInvite}
-            disabled={isSendingInvite}
-            className={btnInk}
-          >
-            {isSendingInvite ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}
-            Send for Review
-          </button>
-
-          <button
-            onClick={handleDelete}
-            disabled={isDeleting}
-            className={`${btnLine} text-hv-red`}
-          >
-            {isDeleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-            Delete
-          </button>
-        </>
-      )}
-    />
+    <>
+      <ContractDetailsView
+        contractId={contractId}
+        data={data}
+        finance={finance}
+        loading={loading}
+        error={error}
+        actions={actions}
+        logoOverlay={
+          viewerRole === "owner" && (
+            <LogoUpload
+              onFile={async (dataUrl) => {
+                setData((prev) => (prev ? { ...prev, companyLogoUrl: dataUrl } : null));
+                try {
+                  await fetch(`/api/contracts/${contractId}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ companyLogoUrl: dataUrl }),
+                  });
+                } catch (err) {
+                  console.error("Failed to update logo", err);
+                  showToast("error", "Couldn't update the logo.");
+                }
+              }}
+            />
+          )
+        }
+      />
+      {toast}
+    </>
   );
 }

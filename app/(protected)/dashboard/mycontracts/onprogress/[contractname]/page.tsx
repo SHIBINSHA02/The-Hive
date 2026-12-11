@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { RefreshCcw, Loader2 } from "lucide-react";
+import { RefreshCcw } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
-import { btnInk } from "@/components/contract/ui";
+import { useToast } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
 
 export default function OnProgressContractPage() {
@@ -14,10 +14,11 @@ export default function OnProgressContractPage() {
 
   const [data, setData] = useState<Contract | null>(null);
   const [finance, setFinance] = useState<Financial | null>(null);
-  const [userRoles, setUserRoles] = useState<any>(null);
+  const [userRoles, setUserRoles] = useState<{ isClient: boolean; isContractor: boolean; isOwner: boolean; isPartyB: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isRenewing, setIsRenewing] = useState(false);
+  const { toast, showToast } = useToast();
 
   const fetchData = useCallback(async () => {
     try {
@@ -33,8 +34,8 @@ export default function OnProgressContractPage() {
       setData(json.contract);
       setFinance(json.finance ?? null);
       setUserRoles(json.userRoles ?? null);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
@@ -56,8 +57,9 @@ export default function OnProgressContractPage() {
       
       const updated = await res.json();
       setFinance(updated);
-    } catch (err: any) {
-      alert(err.message);
+      showToast("success", "Marked as paid.");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
     }
   };
 
@@ -69,14 +71,12 @@ export default function OnProgressContractPage() {
       if (!res.ok) throw new Error("Failed to request termination");
       
       await fetchData(); // Refresh data to get latest status
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
     }
   };
 
   const handleRenew = async () => {
-    if (!confirm("Are you sure you want to renew this contract? It will create a new draft with the same content.")) return;
-
     try {
       setIsRenewing(true);
       const res = await fetch(`/api/contracts/${contractId}/renew`, {
@@ -89,35 +89,47 @@ export default function OnProgressContractPage() {
       }
 
       const newContract = await res.json();
-      alert("Contract renewed! Redirecting to your new draft...");
+      showToast("success", "Renewed. Opening your new draft…");
       router.push(`/dashboard/mycontracts/draft/${encodeURIComponent(newContract._id)}`);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setIsRenewing(false);
     }
   };
 
   return (
-    <ContractDetailsView 
-      contractId={contractId}
-      data={data}
-      finance={finance}
-      userRoles={userRoles}
-      loading={loading}
-      error={error}
-      onPayMilestone={handlePayMilestone}
-      onRequestTerminate={handleRequestTermination}
-      headerActions={userRoles?.isOwner && (
-        <button
-          onClick={handleRenew}
-          disabled={isRenewing}
-          className={btnInk}
-        >
-          {isRenewing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCcw size={16} />}
-          Renew Contract
-        </button>
-      )}
-    />
+    <>
+      <ContractDetailsView
+        contractId={contractId}
+        data={data}
+        finance={finance}
+        userRoles={userRoles}
+        loading={loading}
+        error={error}
+        onPayMilestone={handlePayMilestone}
+        onRequestTerminate={handleRequestTermination}
+        actions={
+          userRoles?.isOwner
+            ? [
+                {
+                  key: "renew",
+                  label: "Renew contract",
+                  icon: RefreshCcw,
+                  tone: "primary",
+                  busy: isRenewing,
+                  onClick: handleRenew,
+                  confirm: {
+                    title: "Renew this contract?",
+                    body: "A new draft is created with the same content, ready for you to edit and send.",
+                    confirmLabel: "Create renewal",
+                  },
+                },
+              ]
+            : []
+        }
+      />
+      {toast}
+    </>
   );
 }

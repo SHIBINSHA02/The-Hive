@@ -5,10 +5,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import { PenLine } from "lucide-react";
 import ContractDetailsView from "@/components/contract/ContractDetailsView";
-import { LogoUpload, btnInk } from "@/components/contract/ui";
+import { LogoUpload } from "@/components/contract/ui";
 import { Contract, Financial } from "@/types/contract";
 
 export default function NegotiateContractPage() {
@@ -64,12 +63,15 @@ export default function NegotiateContractPage() {
       loading={loading}
       error={error}
       logoOverlay={viewerRole === "owner" && <LogoUpload onFile={saveLogo} />}
-      headerActions={
-        <Link href={`/dashboard/mycontracts/negotiate/${encodeURIComponent(contractId)}/negotiate`} className={btnInk}>
-          <PenLine className="size-4" />
-          Negotiate
-        </Link>
-      }
+      actions={[
+        {
+          key: "negotiate",
+          label: "Negotiate",
+          icon: PenLine,
+          tone: "primary",
+          href: `/dashboard/mycontracts/negotiate/${encodeURIComponent(contractId)}/negotiate`,
+        },
+      ]}
     />
   );
 }
