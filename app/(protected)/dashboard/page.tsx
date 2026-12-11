@@ -402,7 +402,7 @@ function Hero({
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-hv-brand">
               <Plus className="size-4" strokeWidth={2.5} />
             </span>
-            New<span className="hidden sm:inline">&nbsp;contract</span>
+            Contract
           </Link>
         </div>
       </div>
