@@ -1,10 +1,10 @@
 // components/contract/ui.tsx
 // Shared look for the contract pages (view, negotiation editor, risk check), matching the other
 // dashboard pages (My contracts, Requests): same page shell, width, header, tiles and pill buttons.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ChevronLeft, X } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
 
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand";
@@ -120,36 +120,6 @@ export function NextStepCard({
 
 /** Height every main panel gets on xl when the window is short, so panels never get squashed. */
 export const fillMin = "xl:min-h-[26rem]";
-
-/**
- * Small message pill at the bottom of the screen (above the phone navigation), instead of alert().
- *   const { toast, showToast } = useToast();  ...  showToast("error", "Couldn't save.");  ...  {toast}
- */
-export function useToast() {
-  const [t, setT] = useState<{ kind: "success" | "error"; message: string } | null>(null);
-  useEffect(() => {
-    if (!t) return;
-    const id = setTimeout(() => setT(null), 4000);
-    return () => clearTimeout(id);
-  }, [t]);
-
-  const toast = t && (
-    <div
-      role="status"
-      className={`hive-site ${hiveFontVars} fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white shadow-lg motion-safe:animate-[hv-up_0.3s_ease-out_both] md:bottom-6 ${
-        t.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
-      }`}
-    >
-      {t.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-hv-sky" /> : <AlertTriangle className="size-5 shrink-0" />}
-      <span className="min-w-0">{t.message}</span>
-      <button type="button" onClick={() => setT(null)} aria-label="Dismiss" className="ml-1 opacity-70 hover:opacity-100">
-        <X className="size-4" />
-      </button>
-    </div>
-  );
-
-  return { toast, showToast: (kind: "success" | "error", message: string) => setT({ kind, message }) };
-}
 
 /* ------------------------------------------------------------------------------------------------
  * Back link. On phones it moves into the fixed top bar (components/Sidebar.tsx, #mobile-back-slot) as a

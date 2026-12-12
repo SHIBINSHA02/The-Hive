@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarClock, FileText, Inbox, LayoutGrid, Menu, type LucideIcon } from "lucide-react";
+import { useDashboardShell } from "@/contexts/DashboardShellContext";
 
 const TABS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutGrid },
@@ -54,7 +55,8 @@ function useHiddenOnScroll() {
 const item =
   "flex h-full flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-zinc-950";
 
-export default function BottomNav({ onMore, moreOpen }: { onMore: () => void; moreOpen: boolean }) {
+export default function BottomNav() {
+  const { menuOpen: moreOpen, toggleMenu } = useDashboardShell();
   const pathname = usePathname() ?? "";
   const hidden = useHiddenOnScroll() && !moreOpen;
   // "More" is highlighted when the current page lives only in the menu (Notifications, Settings, ...).
@@ -90,7 +92,7 @@ export default function BottomNav({ onMore, moreOpen }: { onMore: () => void; mo
         <li className="flex flex-1">
           <button
             type="button"
-            onClick={onMore}
+            onClick={toggleMenu}
             aria-expanded={moreOpen}
             aria-haspopup="dialog"
             className={`${item} ${!onTabPage || moreOpen ? "text-[#014bac]" : "text-zinc-500 hover:text-zinc-950"}`}

@@ -21,17 +21,16 @@ import {
   SearchX,
   Loader2,
   ArrowUpRight,
-  CheckCircle2,
   FileText,
 } from "lucide-react";
 import ContractCard from "@/components/dashboard/ContractCard";
 import { STAGES, StageKey, getStage } from "@/components/dashboard/contractStatus";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
+import { useToast } from "@/contexts/ToastContext";
 import { Contract } from "@/types/contract";
 
 type ViewMode = "grid" | "row";
 type ChatMessage = { role: "user" | "bot"; text: string; error?: boolean };
-type Toast = { kind: "success" | "error"; message: string } | null;
 
 const VIEW_STORAGE_KEY = "hive.mycontracts.view";
 const GREETING: ChatMessage = {
@@ -60,6 +59,7 @@ export default function ContractPage() {
 
 function MyContracts() {
   const router = useRouter();
+  const { showToast } = useToast();
 
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,7 +72,6 @@ function MyContracts() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [toast, setToast] = useState<Toast>(null);
 
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
@@ -112,13 +111,7 @@ function MyContracts() {
     window.localStorage.setItem(VIEW_STORAGE_KEY, next);
   };
 
-  /* ------------------------------ Toast / keys ----------------------------- */
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
+  /* ---------------------------------- Keys --------------------------------- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -175,9 +168,9 @@ function MyContracts() {
       if (!res.ok) throw new Error("Failed to delete terminated contracts.");
       setContracts((prev) => prev.filter((c) => c.contractStatus !== "terminated"));
       if (activeTab === "terminated") setActiveTab("all");
-      setToast({ kind: "success", message: "Terminated contracts deleted." });
+      showToast("success", "Terminated contracts deleted.");
     } catch (err: unknown) {
-      setToast({ kind: "error", message: err instanceof Error ? err.message : "Error deleting contracts." });
+      showToast("error", err instanceof Error ? err.message : "Error deleting contracts.");
     } finally {
       setDeleting(false);
       setConfirmOpen(false);
@@ -465,22 +458,6 @@ function MyContracts() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* ---------- TOAST ---------- */}
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-6 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
-            toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
-          }`}
-        >
-          {toast.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-hv-sky" /> : <AlertTriangle className="size-5 shrink-0" />}
-          {toast.message}
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-1 opacity-70 hover:opacity-100">
-            <X className="size-4" />
-          </button>
         </div>
       )}
 

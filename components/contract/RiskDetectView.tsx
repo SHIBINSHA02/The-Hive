@@ -3,13 +3,12 @@
 // and read the results in four collapsible sections. Used by the .../[contractname]/riskdetect pages.
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, usePathname } from "next/navigation";
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertTriangle, Check, ChevronDown, Copy, FileSearch, Loader2, Play } from "lucide-react";
 import { PageShell, btnInk, chip, fillMin, focusRing, pageTitle, tile, BackLink } from "./ui";
-import type { Contract } from "@/types/contract";
+import { useContractRecord } from "@/contexts/ContractRecordContext";
 
 type Side = "Client" | "Contractor";
 type Analysis = Record<string, unknown>;
@@ -77,14 +76,7 @@ function toPlainText(data: Analysis): string {
 /* --------------------------------- Component -------------------------------- */
 
 export default function RiskDetectView() {
-  const { contractname } = useParams();
-  const contractId = decodeURIComponent(contractname as string);
-  const pathname = usePathname();
-  const backHref = pathname.replace(/\/riskdetect\/?$/, "");
-
-  const [contract, setContract] = useState<Contract | null>(null);
-  const [fetchLoading, setFetchLoading] = useState(true);
-  const [fetchError, setFetchError] = useState("");
+  const { contract, contractHref: backHref, loading, error: loadError } = useContractRecord();
 
   const [side, setSide] = useState<Side>("Client");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -94,22 +86,6 @@ export default function RiskDetectView() {
   const [result, setResult] = useState<Analysis | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set(["executive_summary", "uncertainties_and_risks"]));
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        setFetchLoading(true);
-        const res = await fetch(`/api/contracts/${contractId}`);
-        if (!res.ok) throw new Error("We couldn't load this contract.");
-        const data = await res.json();
-        setContract(data.contract);
-      } catch (err: unknown) {
-        setFetchError(err instanceof Error ? err.message : "Something went wrong.");
-      } finally {
-        setFetchLoading(false);
-      }
-    })();
-  }, [contractId]);
 
   const toggle = (key: string) =>
     setOpen((prev) => {
@@ -187,7 +163,7 @@ export default function RiskDetectView() {
 
   const backLink = <BackLink href={backHref} label="Back to contract" />;
 
-  if (fetchLoading)
+  if (loading)
     return (
       <PageShell fill>
         {backLink}
@@ -204,13 +180,13 @@ export default function RiskDetectView() {
       </PageShell>
     );
 
-  if (fetchError)
+  if (!contract)
     return (
       <PageShell>
         {backLink}
         <div className={`${tile} flex items-center gap-3 text-hv-red`}>
           <AlertTriangle className="size-5 shrink-0" />
-          <p className="text-[15px]">{fetchError}</p>
+          <p className="text-[15px]">{loadError}</p>
         </div>
       </PageShell>
     );

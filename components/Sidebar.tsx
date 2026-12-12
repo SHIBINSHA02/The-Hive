@@ -26,6 +26,7 @@ import {
   SignInButton,
   SignOutButton,
 } from "@clerk/nextjs";
+import { useDashboardShell } from "@/contexts/DashboardShellContext";
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutGrid },
@@ -43,14 +44,8 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-interface SidebarProps {
-  isOpen: boolean;
-  onClose: () => void;
-  /** Shows a menu button in the phone top bar (for pages where the bottom nav, and its "More", is hidden). */
-  onOpenMenu?: () => void;
-}
-
-export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
+export default function Sidebar() {
+  const { menuOpen: isOpen, openMenu, closeMenu: onClose, isContractPage } = useDashboardShell();
   const { user } = useUser();
   const pathname = usePathname() ?? "";
 
@@ -73,10 +68,11 @@ export default function Sidebar({ isOpen, onClose, onOpenMenu }: SidebarProps) {
             />
           </Link>
         </div>
-        {onOpenMenu && (
+        {/* Contract pages hide the bottom nav, and its "More" with it. */}
+        {isContractPage && (
           <button
             type="button"
-            onClick={onOpenMenu}
+            onClick={openMenu}
             aria-label="Open menu"
             className="grid size-10 place-items-center rounded-full text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-zinc-950"
           >

@@ -5,18 +5,20 @@
 "use client";
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertTriangle, ArrowDown, Check, Loader2, Plus, Trash2 } from "lucide-react";
-import { ContractPaper } from "@/components/contract/ContractPaper";
+import { ContractPaper, PaperProvider } from "@/components/contract/ContractPaper";
 import { parseContract } from "@/components/contract/parseContract";
 import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
-import { BackLink, PageShell, btnInk, btnLine, focusRing, tile, useToast } from "@/components/contract/ui";
+import { BackLink, PageShell, btnInk, btnLine, focusRing, tile } from "@/components/contract/ui";
 import { inputClass } from "@/components/contract/FormField";
 import { SUPPORTED_CURRENCIES, getCurrencySymbol } from "@/lib/currency";
-import type { Contract } from "@/types/contract";
+import type { Contract, Financial } from "@/types/contract";
+import { useContractRecord, useLoadedContract } from "@/contexts/ContractRecordContext";
+import { useToast } from "@/contexts/ToastContext";
 import DocumentEditor from "@/components/contract/DocumentEditor";
 
 type Milestone = { title: string; amount: string; dueDate: string; isPaid: boolean };
@@ -70,79 +72,94 @@ function Highlights({ text }: { text: string }) {
   return <>{out.map((n, i) => <Fragment key={i}>{n}</Fragment>)}{"\u200b"}</>;
 }
 
+/** Waits for the contract's latest version, so a save never undoes newer changes; then opens the editor. */
 export default function EditDraftPage() {
-  const { contractname } = useParams();
-  const contractId = decodeURIComponent(contractname as string);
-  const router = useRouter();
-  const { toast, showToast } = useToast();
-  const backHref = `/dashboard/mycontracts/draft/${encodeURIComponent(contractId)}`;
+  const { contract, contractHref, isFresh, error } = useContractRecord();
 
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  if (!isFresh && !error)
+    return (
+      <PageShell>
+        <BackToDraft />
+        <div className="animate-pulse space-y-8" aria-busy="true" aria-label="Loading draft">
+          <div className="space-y-4">
+            <div className="h-7 w-24 rounded-full bg-hv-card" />
+            <div className="h-12 w-1/2 rounded-xl bg-hv-card" />
+          </div>
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="h-[32rem] rounded-[1.75rem] bg-hv-card" />
+            <div className="space-y-3">
+              <div className="h-72 rounded-[1.75rem] bg-hv-card" />
+              <div className="h-56 rounded-[1.75rem] bg-hv-card" />
+            </div>
+          </div>
+        </div>
+      </PageShell>
+    );
+
+  if (!isFresh || !contract)
+    return (
+      <PageShell>
+        <BackToDraft />
+        <section className={`${tile} flex flex-col items-center py-10 sm:py-14 text-center`}>
+          <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
+            <AlertTriangle className="size-6 text-hv-red" />
+          </div>
+          <h1 className="mt-5 text-2xl font-normal tracking-[-0.04em] text-hv-ink">Couldn&apos;t open the editor.</h1>
+          <p className="mt-1 text-[15px] text-hv-sub">{error}</p>
+          <Link href={contractHref} className={`${btnLine} mt-6`}>
+            Back to draft
+          </Link>
+        </section>
+      </PageShell>
+    );
+
+  return <DraftEditor />;
+}
+
+function BackToDraft() {
+  const { contractHref } = useContractRecord();
+  return <BackLink href={contractHref} label="Back to draft" />;
+}
+
+const detailsOf = (c: Contract): Details => ({
+  contractTitle: c.contractTitle || "",
+  companyName: c.companyName || "",
+  partyB_Email: c.partyB_Email || "",
+  summary: c.summary || "",
+  // Same line endings the textarea uses, so the highlight layer lines up with it.
+  contractContent: (c.contractContent || "").replace(/\r\n?/g, "\n"),
+  startDate: toDateInput(c.startDate),
+  deadline: toDateInput(c.deadline),
+});
+
+const moneyOf = (f: Financial | null): Money => ({
+  totalAmount: f?.totalAmount ? String(f.totalAmount) : "",
+  currency: f?.currency || "USD",
+  milestones: (f?.milestones ?? []).map((m) => ({
+    title: m.title || "",
+    amount: m.amount ? String(m.amount) : "",
+    dueDate: toDateInput(m.dueDate),
+    isPaid: !!m.isPaid,
+  })),
+});
+
+function DraftEditor() {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const contract = useLoadedContract();
+  const { contractId, contractHref: backHref, finance, refresh } = useContractRecord();
+
   const [saving, setSaving] = useState(false);
   const [triedSave, setTriedSave] = useState(false);
   // Template contracts open as the laid-out document ("document"); "write" is the plain text box.
   const [viewChoice, setView] = useState<"document" | "write" | "preview">("document");
 
-  // Fields this page doesn't edit are sent back unchanged.
-  const [rest, setRest] = useState<Pick<Contract, "keypoints" | "clauses">>({ keypoints: [], clauses: [] });
-  const [meta, setMeta] = useState<{ contractType?: string; logo?: string }>({});
-  const [details, setDetails] = useState<Details>({
-    contractTitle: "",
-    companyName: "",
-    partyB_Email: "",
-    summary: "",
-    contractContent: "",
-    startDate: "",
-    deadline: "",
-  });
-  const [money, setMoney] = useState<Money>({ totalAmount: "", currency: "USD", milestones: [] });
-  const [initial, setInitial] = useState("");
+  // The form starts from the contract; nothing is shared until it is saved.
+  const [details, setDetails] = useState<Details>(() => detailsOf(contract));
+  const [money, setMoney] = useState<Money>(() => moneyOf(finance));
+  const [initial, setInitial] = useState(() => JSON.stringify({ d: details, m: money }));
 
-  useEffect(() => {
-    if (!contractId) return;
-    (async () => {
-      try {
-        setLoading(true);
-        const res = await fetch(`/api/contracts/${contractId}`, { cache: "no-store" });
-        if (!res.ok) throw new Error("We couldn't load this draft.");
-        const json = await res.json();
-        const c = json.contract;
-        const d: Details = {
-          contractTitle: c.contractTitle || "",
-          companyName: c.companyName || "",
-          partyB_Email: c.partyB_Email || "",
-          summary: c.summary || "",
-          // Same line endings the textarea uses, so the highlight layer lines up with it.
-          contractContent: (c.contractContent || "").replace(/\r\n?/g, "\n"),
-          startDate: toDateInput(c.startDate),
-          deadline: toDateInput(c.deadline),
-        };
-        const f = json.finance;
-        const m: Money = {
-          totalAmount: f?.totalAmount ? String(f.totalAmount) : "",
-          currency: f?.currency || "USD",
-          milestones: (f?.milestones ?? []).map((x: { title?: string; amount?: number; dueDate?: string; isPaid?: boolean }) => ({
-            title: x.title || "",
-            amount: x.amount ? String(x.amount) : "",
-            dueDate: toDateInput(x.dueDate),
-            isPaid: !!x.isPaid,
-          })),
-        };
-        setDetails(d);
-        setMoney(m);
-        setRest({ keypoints: c.keypoints || [], clauses: c.clauses || [] });
-        setMeta({ contractType: c.contractType || undefined, logo: c.companyLogoUrl || undefined });
-        setInitial(JSON.stringify({ d, m }));
-      } catch (err: unknown) {
-        setLoadError(err instanceof Error ? err.message : "Something went wrong.");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [contractId]);
-
-  const dirty = !loading && !loadError && JSON.stringify({ d: details, m: money }) !== initial;
+  const dirty = JSON.stringify({ d: details, m: money }) !== initial;
 
   // Warn before closing the tab with unsaved changes.
   useEffect(() => {
@@ -180,7 +197,7 @@ export default function EditDraftPage() {
       ] as const);
   const blanks = (details.contractContent.match(/\[MISSING:[^\]]*\]/g) ?? []).length;
   const placeholders = (
-    meta.contractType && isValidContractType(meta.contractType) ? getContractTemplate(meta.contractType).contractPlaceholders : {}
+    contract.contractType && isValidContractType(contract.contractType) ? getContractTemplate(contract.contractType).contractPlaceholders : {}
   ) as Record<string, { label?: string }>;
   const fieldLabel = (key: string) =>
     (placeholders[key]?.label ?? key.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())).replace(/\s*\(optional\)\s*$/i, "");
@@ -199,7 +216,7 @@ export default function EditDraftPage() {
     if (!ta) return;
     ta.style.height = "auto";
     ta.style.height = `${ta.scrollHeight}px`;
-  }, [details.contractContent, view, loading]);
+  }, [details.contractContent, view]);
 
   /** Select text in the editor (switching to Write if needed) and scroll it to the middle of the screen. */
   const selectInEditor = (start: number, end: number) => {
@@ -212,6 +229,13 @@ export default function EditDraftPage() {
       const el = layerRef.current?.querySelector(`[data-at="${start}"]`);
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
     });
+  };
+
+  /** A blank clicked in the preview. */
+  const selectBlank = (key: string) => {
+    const text = details.contractContent;
+    const at = text.search(new RegExp(`\\[MISSING:\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\]`));
+    if (at >= 0) selectInEditor(at, text.indexOf("]", at) + 1);
   };
 
   const nextBlank = () => {
@@ -240,7 +264,9 @@ export default function EditDraftPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...details,
-          ...rest,
+          // Not edited here: sent back unchanged.
+          keypoints: contract.keypoints || [],
+          clauses: contract.clauses || [],
           finance: {
             totalAmount: total,
             currency: money.currency,
@@ -255,53 +281,14 @@ export default function EditDraftPage() {
       // Keep the AI search index in step with the new text; nothing waits on it.
       fetch(`/api/contracts/${contractId}/reembed`, { method: "POST" }).catch(() => {});
       setInitial(JSON.stringify({ d: details, m: money }));
+      // The draft's other pages show the same shared contract: bring it up to date before going back.
+      await refresh();
       router.push(backHref);
-      router.refresh();
     } catch (err: unknown) {
       showToast("error", err instanceof Error ? err.message : "We couldn't save your changes.");
       setSaving(false);
     }
   };
-
-  const backLink = <BackLink href={backHref} label="Back to draft" />;
-
-  /* -------------------------------- Loading -------------------------------- */
-  if (loading)
-    return (
-      <PageShell>
-        {backLink}
-        <div className="animate-pulse space-y-8" aria-busy="true" aria-label="Loading draft">
-          <div className="space-y-4">
-            <div className="h-7 w-24 rounded-full bg-hv-card" />
-            <div className="h-12 w-1/2 rounded-xl bg-hv-card" />
-          </div>
-          <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="h-[32rem] rounded-[1.75rem] bg-hv-card" />
-            <div className="space-y-3">
-              <div className="h-72 rounded-[1.75rem] bg-hv-card" />
-              <div className="h-56 rounded-[1.75rem] bg-hv-card" />
-            </div>
-          </div>
-        </div>
-      </PageShell>
-    );
-
-  if (loadError)
-    return (
-      <PageShell>
-        {backLink}
-        <section className={`${tile} flex flex-col items-center py-10 sm:py-14 text-center`}>
-          <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
-            <AlertTriangle className="size-6 text-hv-red" />
-          </div>
-          <h1 className="mt-5 text-2xl font-normal tracking-[-0.04em] text-hv-ink">Couldn&apos;t open the editor.</h1>
-          <p className="mt-1 text-[15px] text-hv-sub">{loadError}</p>
-          <Link href={backHref} className={`${btnLine} mt-6`}>
-            Back to draft
-          </Link>
-        </section>
-      </PageShell>
-    );
 
   const showErr = (k: keyof Details) => (triedSave ? errors[k] : undefined);
   const saveLabel = saving ? "Saving…" : "Save changes";
@@ -337,7 +324,7 @@ export default function EditDraftPage() {
   /* --------------------------------- Page ---------------------------------- */
   return (
     <PageShell>
-      {backLink}
+      <BackToDraft />
 
       {/* Same frame as the Document page: below xl the status card sits on top, from xl it heads the
           sticky side panel. */}
@@ -408,57 +395,49 @@ export default function EditDraftPage() {
             </div>
           )}
 
-          {view === "document" ? (
-            <DocumentEditor
-              value={details.contractContent}
-              onChange={(v) => set("contractContent", v)}
-              fieldLabel={fieldLabel}
-              kicker={details.companyName || undefined}
-              logo={meta.logo}
-              fallbackTitle={details.contractTitle || "Agreement"}
-            />
-          ) : view === "write" ? (
-            <div className="relative rounded-2xl bg-hv-paper ring-1 ring-hv-line transition-shadow focus-within:bg-white focus-within:ring-2 focus-within:ring-hv-brand">
-              <div ref={layerRef} aria-hidden="true" className={`${editorText} pointer-events-none absolute inset-0 text-hv-body`}>
-                <Highlights text={details.contractContent} />
+          <PaperProvider
+            fieldLabel={fieldLabel}
+            kicker={details.companyName || undefined}
+            logo={contract.companyLogoUrl || undefined}
+            title={details.contractTitle || "Agreement"}
+            onBlank={selectBlank}
+          >
+            {view === "document" ? (
+              <DocumentEditor value={details.contractContent} onChange={(v) => set("contractContent", v)} />
+            ) : view === "write" ? (
+              <div className="relative rounded-2xl bg-hv-paper ring-1 ring-hv-line transition-shadow focus-within:bg-white focus-within:ring-2 focus-within:ring-hv-brand">
+                <div ref={layerRef} aria-hidden="true" className={`${editorText} pointer-events-none absolute inset-0 text-hv-body`}>
+                  <Highlights text={details.contractContent} />
+                </div>
+                <textarea
+                  ref={taRef}
+                  value={details.contractContent}
+                  onChange={(e) => set("contractContent", e.target.value)}
+                  aria-label="Contract text"
+                  placeholder={"SCOPE OF SERVICES\n\n1. Describe what will be delivered…"}
+                  spellCheck={false}
+                  className={`${editorText} relative block min-h-[28rem] w-full resize-none overflow-hidden bg-transparent text-transparent caret-hv-ink outline-none placeholder:text-hv-muted selection:bg-hv-brand/20 selection:text-transparent`}
+                />
               </div>
-              <textarea
-                ref={taRef}
-                value={details.contractContent}
-                onChange={(e) => set("contractContent", e.target.value)}
-                aria-label="Contract text"
-                placeholder={"SCOPE OF SERVICES\n\n1. Describe what will be delivered…"}
-                spellCheck={false}
-                className={`${editorText} relative block min-h-[28rem] w-full resize-none overflow-hidden bg-transparent text-transparent caret-hv-ink outline-none placeholder:text-hv-muted selection:bg-hv-brand/20 selection:text-transparent`}
-              />
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-hv-chip p-1.5 sm:p-6">
-              <div className="mx-auto min-h-[28rem] max-w-[52rem] rounded-[1.25rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-12 sm:py-14">
-                {!details.contractContent.trim() ? (
-                  <p className="py-20 text-center text-[15px] text-hv-muted">Nothing to preview yet. Write something first.</p>
-                ) : structured ? (
-                  <ContractPaper
-                    doc={doc}
-                    kicker={details.companyName || undefined}
-                    logo={meta.logo}
-                    fieldLabel={fieldLabel}
-                    onBlank={(key) => {
-                      const at = details.contractContent.search(new RegExp(`\\[MISSING:\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\]`));
-                      if (at >= 0) selectInEditor(at, details.contractContent.indexOf("]", at) + 1);
-                    }}
-                  />
-                ) : (
-                  <div className="prose prose-zinc max-w-none text-hv-body prose-headings:font-medium prose-headings:tracking-[-0.02em] prose-headings:text-hv-ink">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{details.contractContent}</ReactMarkdown>
-                  </div>
+            ) : (
+              <div className="rounded-2xl bg-hv-chip p-1.5 sm:p-6">
+                <div className="mx-auto min-h-[28rem] max-w-[52rem] rounded-[1.25rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-12 sm:py-14">
+                  {!details.contractContent.trim() ? (
+                    <p className="py-20 text-center text-[15px] text-hv-muted">Nothing to preview yet. Write something first.</p>
+                  ) : structured ? (
+                    <ContractPaper doc={doc} />
+                  ) : (
+                    <div className="prose prose-zinc max-w-none text-hv-body prose-headings:font-medium prose-headings:tracking-[-0.02em] prose-headings:text-hv-ink">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{details.contractContent}</ReactMarkdown>
+                    </div>
+                  )}
+                </div>
+                {structured && blanks > 0 && (
+                  <p className="mt-3 text-center text-sm text-hv-sub">Click a blue blank to fill it in.</p>
                 )}
               </div>
-              {structured && blanks > 0 && (
-                <p className="mt-3 text-center text-sm text-hv-sub">Click a blue blank to fill it in.</p>
-              )}
-            </div>
-          )}
+            )}
+          </PaperProvider>
 
           {/* Status line */}
           <p className="flex flex-wrap gap-x-3 gap-y-1 px-2 pb-1 pt-3 text-sm tabular-nums text-hv-muted sm:px-3">
@@ -672,7 +651,6 @@ export default function EditDraftPage() {
         </div>
       </div>
 
-      {toast}
     </PageShell>
   );
 }

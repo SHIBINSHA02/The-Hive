@@ -3,16 +3,15 @@
 // today's rates) and number & date format. Changes save immediately via PreferencesProvider.update.
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useClerk } from "@clerk/nextjs";
-import { AlertTriangle, Check, CheckCircle2, ExternalLink, X } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
+import { useToast } from "@/contexts/ToastContext";
 import { usePreferences } from "@/components/preferences/PreferencesProvider";
 import { SUPPORTED_CURRENCIES, formatCurrency } from "@/lib/currency";
-import { LOCALES, convert, Preferences, Rates } from "@/lib/preferencesShared";
+import { LOCALES, convert, Preferences } from "@/lib/preferencesShared";
 import { initials } from "@/components/dashboard/contractStatus";
-
-type Toast = { kind: "success" | "error"; message: string } | null;
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand";
 const SAMPLE_DATE = new Date(2026, 3, 6); // 6 April 2026: day and month differ, so the order is visible
@@ -21,29 +20,20 @@ export default function SettingsPage() {
   const { preferences, rates, profile, update } = usePreferences();
   const { openUserProfile } = useClerk();
   const [saving, setSaving] = useState<keyof Preferences | null>(null);
-  const [toast, setToast] = useState<Toast>(null);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(t);
-  }, [toast]);
+  const { showToast } = useToast();
 
   const save = async (key: keyof Preferences, value: string) => {
     if (preferences[key] === value || saving) return;
     setSaving(key);
     const ok = await update({ [key]: value });
     setSaving(null);
-    setToast(ok ? { kind: "success", message: "Saved." } : { kind: "error", message: "Couldn't save. Please try again." });
+    showToast(ok ? "success" : "error", ok ? "Saved." : "Couldn't save. Please try again.");
   };
 
   // Example conversion shown under the currency list: a ₹40,000 payment (or $500 if INR is selected).
   const sampleFrom = preferences.currency === "INR" ? "USD" : "INR";
   const sampleAmount = sampleFrom === "INR" ? 40000 : 500;
   const sampleConverted = convert(sampleAmount, sampleFrom, preferences.currency, rates);
-  const rateDate = rates?.date
-    ? new Date(rates.date).toLocaleDateString(preferences.locale, { month: "long", day: "numeric", year: "numeric" })
-    : null;
 
   return (
     <div
@@ -87,7 +77,7 @@ export default function SettingsPage() {
           </section>
 
           {/* ---------- TODAY'S RATES ---------- */}
-          <RatesTile currency={preferences.currency} locale={preferences.locale} rates={rates} rateDate={rateDate} />
+          <RatesTile />
           </div>
 
           <div className="flex flex-col gap-3">
@@ -183,25 +173,10 @@ export default function SettingsPage() {
             </section>
 
             {/* ---------- LIVE PREVIEW ---------- */}
-            <PreviewTile currency={preferences.currency} locale={preferences.locale} rates={rates} />
+            <PreviewTile />
           </div>
         </div>
       </div>
-
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-6 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
-            toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
-          }`}
-        >
-          {toast.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-hv-sky" /> : <AlertTriangle className="size-5 shrink-0" />}
-          {toast.message}
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-1 opacity-70 hover:opacity-100">
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -232,7 +207,8 @@ const SPOTS = [
   [38, 38], [160, 22], [282, 38], [300, 112], [242, 168], [78, 168], [20, 112],
 ] as const;
 
-function FlowIllustration({ currency }: { currency: string }) {
+function FlowIllustration() {
+  const { currency } = usePreferences().preferences;
   const still = useReducedMotion();
   const others = SUPPORTED_CURRENCIES.map((c) => c.code).filter((c) => c !== currency).slice(0, SPOTS.length);
   const cx = 160;
@@ -290,22 +266,15 @@ function FlowIllustration({ currency }: { currency: string }) {
   );
 }
 
-function RatesTile({
-  currency,
-  locale,
-  rates,
-  rateDate,
-}: {
-  currency: string;
-  locale: string;
-  rates: Rates | null;
-  rateDate: string | null;
-}) {
+function RatesTile() {
+  const { preferences, rates } = usePreferences();
+  const { currency, locale } = preferences;
+  const rateDate = rates?.date ? new Date(rates.date).toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric" }) : null;
   const others = SUPPORTED_CURRENCIES.filter((c) => c.code !== currency);
   return (
     <section aria-labelledby="rates" className="flex flex-1 flex-col rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
       <div className="-mx-2 rounded-2xl bg-hv-chip/60 px-2 py-3">
-        <FlowIllustration currency={currency} />
+        <FlowIllustration />
       </div>
       <h2 id="rates" className="mt-6 text-xl font-medium tracking-[-0.03em] text-hv-ink">
         Today&apos;s rates <span className="font-normal text-hv-muted">into {currency}</span>
@@ -355,7 +324,9 @@ const SAMPLE = {
   ],
 };
 
-function PreviewTile({ currency, locale, rates }: { currency: string; locale: string; rates: Rates | null }) {
+function PreviewTile() {
+  const { preferences, rates } = usePreferences();
+  const { currency, locale } = preferences;
   const money = (n: number, digits = 0) => {
     const c = convert(n, SAMPLE.currency, currency, rates);
     return c === null ? formatCurrency(n, SAMPLE.currency, digits, locale) : formatCurrency(c, currency, digits, locale);

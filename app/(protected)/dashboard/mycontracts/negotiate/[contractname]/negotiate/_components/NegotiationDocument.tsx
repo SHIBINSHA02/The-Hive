@@ -11,30 +11,18 @@ import HighlightEditor from "@/components/contract/HighlightEditor";
 import { diffText } from "@/lib/contractVersions";
 import { formatDate } from "@/components/dashboard/contractStatus";
 import { focusRing } from "@/components/contract/ui";
-import type { Contract, ContractVersionView } from "@/types/contract";
-import { versionsOf, describeVersion } from "@/components/contract/versionLabels";
-
-export { versionsOf };
+import { useLoadedContract } from "@/contexts/ContractRecordContext";
+import { useNegotiation } from "@/contexts/NegotiationContext";
+import type { ContractVersionView } from "@/types/contract";
+import { describeVersion } from "@/components/contract/versionLabels";
 
 type Mode = "changes" | "edit" | "history";
 type Head = number | "draft"; // a revision, or the unsent text in the editor
 type Preset = "latest" | "mine" | "custom";
 
-export default function NegotiationDocument({
-  contract,
-  editContent,
-  setEditContent,
-  isMyTurn,
-  initialMode,
-}: {
-  contract: Contract;
-  editContent: string;
-  setEditContent: (s: string) => void;
-  isMyTurn: boolean;
-  /** Which view to open on; by default whatever needs attention. */
-  initialMode?: Mode;
-}) {
-  const versions = useMemo(() => versionsOf(contract), [contract]);
+export default function NegotiationDocument() {
+  const contract = useLoadedContract();
+  const { versions, content: editContent, setContent: setEditContent, isMyTurn, draftStat: mineStat, documentMode } = useNegotiation();
   const latest = versions[versions.length - 1];
   const parent = versions[versions.length - 2];
   const current = contract.contractContent || "";
@@ -43,7 +31,7 @@ export default function NegotiationDocument({
   const incoming = !!parent && latest.author !== me && latest.action !== "created";
 
   // Open on what needs attention: their new changes, otherwise the editor.
-  const [mode, setMode] = useState<Mode>(initialMode ?? (incoming || !isMyTurn ? (parent ? "changes" : "edit") : "edit"));
+  const [mode, setMode] = useState<Mode>(documentMode ?? (incoming || !isMyTurn ? (parent ? "changes" : "edit") : "edit"));
   const [preset, setPreset] = useState<Preset>(dirty ? "mine" : "latest");
   const [base, setBase] = useState<number>(parent?.revision ?? latest.revision);
   const [head, setHead] = useState<Head>(latest.revision);
@@ -51,7 +39,6 @@ export default function NegotiationDocument({
   const textOf = (h: Head) => (h === "draft" ? editContent : versions.find((v) => v.revision === h)?.content ?? "");
   const labelOf = (h: Head) => (h === "draft" ? "your edits" : `version ${h}`);
 
-  const mineStat = useMemo(() => (dirty ? diffText(current, editContent) : null), [dirty, current, editContent]);
   // Change counts for each version against the one before it (History list).
   const stats = useMemo(
     () => versions.map((v, i) => (i === 0 ? null : diffText(versions[i - 1].content, v.content))),
@@ -168,7 +155,7 @@ export default function NegotiationDocument({
               Your edits on top of version {latest.revision}. They aren&apos;t sent until you press <strong className="font-medium text-hv-ink">Propose changes</strong>.
             </p>
           ) : (
-            headVersion && <VersionHeader v={headVersion} contract={contract} />
+            headVersion && <VersionHeader v={headVersion} />
           )}
 
           {versions.length < 2 && cmp.head !== "draft" ? (
@@ -289,7 +276,8 @@ export default function NegotiationDocument({
 
 const rowBtn = `inline-flex h-8 items-center gap-1.5 rounded-full bg-hv-chip px-3 text-xs font-medium text-hv-ink transition-colors hover:bg-hv-line ${focusRing}`;
 
-function VersionHeader({ v, contract }: { v: ContractVersionView; contract: Contract }) {
+function VersionHeader({ v }: { v: ContractVersionView }) {
+  const contract = useLoadedContract();
   return (
     <div className="flex items-start gap-3 rounded-2xl bg-hv-chip/60 px-4 py-3">
       <GitCommitHorizontal className="mt-0.5 size-5 shrink-0 text-hv-sub" />

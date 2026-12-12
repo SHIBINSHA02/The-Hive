@@ -4,15 +4,12 @@
 // .hive-site, landing fonts, white tiles on a light grey page).
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
-import { AlertTriangle, CheckCircle2, Inbox, Loader2, Plus, RefreshCw, Search, Send, X } from "lucide-react";
+import { AlertTriangle, Inbox, Loader2, Plus, RefreshCw, Search, Send, X } from "lucide-react";
 import RequestCard, { RequestContract, isMyTurn } from "./_components/RequestCard";
+import { RequestsProvider, useRequests, type RequestsTab } from "./_context/RequestsContext";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
-
-type Tab = "inbox" | "outbox";
-type Toast = { kind: "success" | "error"; message: string } | null;
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand";
 const btnBrand = `inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-brand px-6 text-[0.9375rem] font-medium tracking-[-0.01em] text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`;
@@ -25,7 +22,7 @@ interface Group {
   items: RequestContract[];
 }
 
-function groupRequests(list: RequestContract[], tab: Tab): Group[] {
+function groupRequests(list: RequestContract[], tab: RequestsTab): Group[] {
   const yours: RequestContract[] = [];
   const sign: RequestContract[] = [];
   const theirs: RequestContract[] = [];
@@ -53,7 +50,9 @@ function groupRequests(list: RequestContract[], tab: Tab): Group[] {
 export default function RequestsPage() {
   return (
     <Suspense fallback={null}>
-      <Requests />
+      <RequestsProvider>
+        <Requests />
+      </RequestsProvider>
     </Suspense>
   );
 }
@@ -61,75 +60,18 @@ export default function RequestsPage() {
 function Requests() {
   const router = useRouter();
 
-  const [received, setReceived] = useState<RequestContract[]>([]);
-  const [sent, setSent] = useState<RequestContract[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  // Tab and search live in the URL (?tab=sent&q=...). The URL says "received"/"sent", like the tab labels.
-  const [tabParam, setTabParam] = useUrlChoice("tab", "received", ["received", "sent"] as const);
-  const tab: Tab = tabParam === "sent" ? "outbox" : "inbox";
-  const setTab = (t: Tab) => setTabParam(t === "outbox" ? "sent" : "received");
-  const [query, setQuery] = useUrlSearch("q");
+  const { received, sent, loading, error, reload, tab, setTab, query, setQuery, withdrawTarget, withdrawing, cancelWithdraw, confirmWithdraw } =
+    useRequests();
 
-  const [withdrawTarget, setWithdrawTarget] = useState<RequestContract | null>(null);
-  const [withdrawing, setWithdrawing] = useState(false);
-  const [toast, setToast] = useState<Toast>(null);
-
-  /* ------------------------------ Data loading ----------------------------- */
-  const fetchRequests = useCallback(async (quiet = false) => {
-    try {
-      if (!quiet) setLoading(true);
-      setError("");
-      const res = await fetch("/api/contracts/requests");
-      if (!res.ok) throw new Error("We couldn't load your requests.");
-      const data = await res.json();
-      setReceived((Array.isArray(data.received) ? data.received : []).filter(Boolean));
-      setSent((Array.isArray(data.sent) ? data.sent : []).filter(Boolean));
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
-
-  /* ------------------------------ Toast / keys ----------------------------- */
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
+  // Escape closes the withdraw confirmation.
   useEffect(() => {
     if (!withdrawTarget) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !withdrawing) setWithdrawTarget(null);
+      if (e.key === "Escape" && !withdrawing) cancelWithdraw();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [withdrawTarget, withdrawing]);
-
-  /* -------------------------------- Withdraw -------------------------------- */
-  const confirmWithdraw = async () => {
-    if (!withdrawTarget) return;
-    setWithdrawing(true);
-    try {
-      const id = withdrawTarget._id || withdrawTarget.contractId;
-      const res = await fetch(`/api/contracts/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Couldn't withdraw the request.");
-      setToast({ kind: "success", message: data.message || "Request withdrawn. It's back in your drafts." });
-      await fetchRequests(true);
-    } catch (err: unknown) {
-      setToast({ kind: "error", message: err instanceof Error ? err.message : "Couldn't withdraw the request." });
-    } finally {
-      setWithdrawing(false);
-      setWithdrawTarget(null);
-    }
-  };
+  }, [withdrawTarget, withdrawing, cancelWithdraw]);
 
   /* ------------------------------ Derived data ----------------------------- */
   const list = tab === "inbox" ? received : sent;
@@ -243,7 +185,7 @@ function Requests() {
             title="Couldn't load requests."
             body={error}
             action={
-              <button type="button" onClick={() => fetchRequests()} className={btnLine}>
+              <button type="button" onClick={reload} className={btnLine}>
                 <RefreshCw className="size-4" /> Try again
               </button>
             }
@@ -308,7 +250,7 @@ function Requests() {
                       className="h-full motion-safe:animate-[hv-up_0.5s_cubic-bezier(0.22,0.61,0.36,1)_both]"
                       style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
                     >
-                      <RequestCard contract={c} isOutbox={tab === "outbox"} onWithdraw={setWithdrawTarget} />
+                      <RequestCard contract={c} />
                     </div>
                   ))}
                 </div>
@@ -321,7 +263,7 @@ function Requests() {
       {/* ---------- WITHDRAW DIALOG ---------- */}
       {withdrawTarget && (
         <div className="fixed inset-0 z-[60] grid place-items-center p-4">
-          <div className="absolute inset-0 bg-hv-ink/50" onClick={() => !withdrawing && setWithdrawTarget(null)} />
+          <div className="absolute inset-0 bg-hv-ink/50" onClick={() => !withdrawing && cancelWithdraw()} />
           <div
             role="alertdialog"
             aria-modal="true"
@@ -341,7 +283,7 @@ function Requests() {
                 type="button"
                 autoFocus
                 disabled={withdrawing}
-                onClick={() => setWithdrawTarget(null)}
+                onClick={() => cancelWithdraw()}
                 className={`${btnLine} disabled:opacity-50`}
               >
                 Keep it
@@ -357,22 +299,6 @@ function Requests() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* ---------- TOAST ---------- */}
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-6 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] ${
-            toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
-          }`}
-        >
-          {toast.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-hv-sky" /> : <AlertTriangle className="size-5 shrink-0" />}
-          {toast.message}
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-1 opacity-70 hover:opacity-100">
-            <X className="size-4" />
-          </button>
         </div>
       )}
     </div>

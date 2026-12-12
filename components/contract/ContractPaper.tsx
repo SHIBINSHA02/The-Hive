@@ -12,12 +12,24 @@ import type { Block, ClausePart, ParsedContract, Signatory } from "./parseContra
 export const MARK_START = "\u0001";
 export const MARK_END = "\u0002";
 
+/** The document's details and how its blanks behave. Set once with <PaperProvider>. */
 type PaperContext = {
   fieldLabel: (key: string) => string;
+  /** The field being edited: its blank is highlighted. */
   activeKey?: string | null;
+  /** Makes blanks clickable. */
   onBlank?: (key: string) => void;
+  /** Small line above the title, e.g. the template name. */
+  kicker?: string;
+  logo?: string;
+  /** The contract's name, for page headers and documents without a title of their own. */
+  title?: string;
+  /** Reference number, shown at the top of the document. */
+  refId?: string;
 };
 const Ctx = createContext<PaperContext>({ fieldLabel: (k) => k });
+
+export const usePaper = () => useContext(Ctx);
 
 const TOKEN = /(\[MISSING:\s*[^\]]+?\s*\]|\u0001[^\u0002]*\u0002)/g;
 
@@ -41,7 +53,7 @@ function Inline({ text }: { text: string }) {
 }
 
 function Blank({ fieldKey }: { fieldKey: string }) {
-  const { fieldLabel, activeKey, onBlank } = useContext(Ctx);
+  const { fieldLabel, activeKey, onBlank } = usePaper();
   const active = fieldKey === activeKey;
   const cls = `missing-token mx-0.5 inline-flex items-center gap-1 rounded-md px-1.5 align-[0.05em] text-[0.78em] font-medium leading-5 ring-1 ring-inset transition-colors ${
     active ? "active-highlight bg-hv-brand text-white ring-hv-brand" : "bg-hv-blue-soft text-hv-blue ring-hv-blue/25"
@@ -328,34 +340,24 @@ export function PaperPiece({
 /** The whole contract as one continuous document (live preview, review page, reader mode). */
 export function ContractPaper({
   doc,
-  kicker,
-  logo,
-  meta,
   compact = false,
   highlightSection,
-  ...ctx
-}: PaperContext & {
+}: {
+  doc: ParsedContract;
+  compact?: boolean;
   /** Id of a section to tint (fades when cleared). */
   highlightSection?: string | null;
-  doc: ParsedContract;
-  /** Small line above the title, e.g. the template name. */
-  kicker?: string;
-  logo?: string;
-  /** Right-aligned text in the document's top strip, e.g. a reference number. */
-  meta?: ReactNode;
-  compact?: boolean;
 }) {
+  const { kicker, logo, refId } = usePaper();
   const items = flattenContract(doc);
-  const masthead = { title: doc.title, kicker, logo, meta };
+  const masthead = { title: doc.title, kicker, logo, meta: refId ? `Ref ${refId}` : undefined };
   return (
-    <PaperProvider {...ctx}>
-      <article className={`@container [overflow-wrap:anywhere] text-hv-body ${compact ? "text-[13.5px] leading-[1.7]" : "text-[15px] leading-[1.75]"}`}>
-        {items.map((item, i) => (
-          <HighlightWrap key={i} on={!!highlightSection && item.section === highlightSection}>
-            <PaperPiece item={item} masthead={masthead} wideSignatures={!compact} />
-          </HighlightWrap>
-        ))}
-      </article>
-    </PaperProvider>
+    <article className={`@container [overflow-wrap:anywhere] text-hv-body ${compact ? "text-[13.5px] leading-[1.7]" : "text-[15px] leading-[1.75]"}`}>
+      {items.map((item, i) => (
+        <HighlightWrap key={i} on={!!highlightSection && item.section === highlightSection}>
+          <PaperPiece item={item} masthead={masthead} wideSignatures={!compact} />
+        </HighlightWrap>
+      ))}
+    </article>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, ReactNode, useMemo, useEffect } from "react";
+import { createContext, useContext, useState, ReactNode, useCallback, useMemo, useEffect } from "react";
 import { 
   getContractTemplate, 
   type ContractType,
@@ -13,6 +13,28 @@ import {
 
 type PlaceholderValueMap = Record<string, string>;
 
+/** What /api/me returns, as far as the auto-fill needs it. */
+type UserProfile = {
+  user: { email?: string };
+  clientProfile?: { name?: string } | null;
+  contractorProfile?: { name?: string } | null;
+};
+
+type CreatorRole = 'client' | 'contractor' | null;
+
+/** Fills in the creator's own side from their profile. The other party is always entered by hand. */
+function fillOwnSide(values: Partial<PlaceholderValueMap>, role: CreatorRole, profile: UserProfile | null): Partial<PlaceholderValueMap> {
+  const own = role === 'contractor' ? profile?.contractorProfile : role === 'client' ? profile?.clientProfile : null;
+  if (!own) return values;
+  const side = role === 'contractor' ? 'PARTY_B' : 'PARTY_A';
+  return {
+    ...values,
+    [`${side}_NAME`]: own.name || values[`${side}_NAME`],
+    [`${side}_EMAIL`]: profile?.user.email || values[`${side}_EMAIL`],
+    [`${side}_SIGNATORY_NAME`]: own.name || values[`${side}_SIGNATORY_NAME`],
+  };
+}
+
 type ContractContextType = {
   contractType: ContractType;
   template: ContractTemplateModule;
@@ -24,9 +46,10 @@ type ContractContextType = {
   toggleClause: (clauseId: string) => void;
   resetForm: () => void;
   isInitialized: boolean; 
-  userProfile: any;
-  creatorRole: 'client' | 'contractor' | null;
-  setCreatorRole: (role: 'client' | 'contractor' | null) => void;
+  userProfile: UserProfile | null;
+  creatorRole: CreatorRole;
+  /** Which side you are; also fills that side's details from your profile. */
+  setCreatorRole: (role: CreatorRole) => void;
 };
 
 // ============================================
@@ -61,8 +84,8 @@ export function ContractProvider({
   const [formData, setFormData] = useState<Partial<PlaceholderValueMap>>({});
   const [selectedClauses, setSelectedClauses] = useState<string[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [userProfile, setUserProfile] = useState<any>(null);
-  const [creatorRole, setCreatorRole] = useState<'client' | 'contractor' | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [creatorRole, setRole] = useState<CreatorRole>(null);
 
   // --- PERSISTENCE LOGIC START ---
 
@@ -74,6 +97,8 @@ export function ContractProvider({
       const savedClauses = localStorage.getItem(`${storageKey}_clauses`);
 
       let initialFormData: Partial<PlaceholderValueMap> = {};
+      let profile: UserProfile | null = null;
+      let role: CreatorRole = null;
 
       if (savedData) {
         try {
@@ -97,15 +122,17 @@ export function ContractProvider({
       try {
         const res = await fetch("/api/me");
         if (res.ok) {
-          const profileData = await res.json();
+          const profileData: UserProfile = await res.json();
+          profile = profileData;
           setUserProfile(profileData);
           
           // Determine initial creator role based on available profiles
           if (profileData.contractorProfile) {
-            setCreatorRole('contractor');
+            role = 'contractor';
           } else if (profileData.clientProfile) {
-            setCreatorRole('client');
+            role = 'client';
           }
+          setRole(role);
         }
       } catch (err) {
         console.error("Failed to fetch user profile for auto-fill", err);
@@ -113,35 +140,12 @@ export function ContractProvider({
 
       // Old drafts may hold free text where a field is now a list; core fields get their defaults.
       const clean = template.sanitizeValues(initialFormData);
-      setFormData({ ...clean, ...template.coreDefaults(clean) });
+      setFormData(fillOwnSide({ ...clean, ...template.coreDefaults(clean) }, role, profile));
       setIsInitialized(true);
     }
 
     loadData();
   }, [contractType, template]);
-
-  // Handle Role Auto-fill when creatorRole changes
-  useEffect(() => {
-    if (!isInitialized || !userProfile || !creatorRole) return;
-
-    setFormData(prev => {
-      const next = { ...prev };
-      if (creatorRole === 'contractor' && userProfile.contractorProfile) {
-        next.PARTY_B_NAME = userProfile.contractorProfile.name || next.PARTY_B_NAME;
-        next.PARTY_B_EMAIL = userProfile.user.email || next.PARTY_B_EMAIL;
-        next.PARTY_B_SIGNATORY_NAME = userProfile.contractorProfile.name || next.PARTY_B_SIGNATORY_NAME;
-        
-        // Clear Party A if it was auto-filled previously? 
-        // User said: "other parties should be manually entered as usual"
-        // So we leave them alone.
-      } else if (creatorRole === 'client' && userProfile.clientProfile) {
-        next.PARTY_A_NAME = userProfile.clientProfile.name || next.PARTY_A_NAME;
-        next.PARTY_A_EMAIL = userProfile.user.email || next.PARTY_A_EMAIL;
-        next.PARTY_A_SIGNATORY_NAME = userProfile.clientProfile.name || next.PARTY_A_SIGNATORY_NAME;
-      }
-      return next;
-    });
-  }, [creatorRole, isInitialized, userProfile]);
 
   // 2. Save data to LocalStorage whenever it changes
   useEffect(() => {
@@ -156,32 +160,39 @@ export function ContractProvider({
 
   // --- PERSISTENCE LOGIC END ---
 
-  const updateField = (key: string, value: string) => {
+  const setCreatorRole = useCallback((role: CreatorRole) => {
+    if (role === creatorRole) return;
+    setRole(role);
+    setFormData((prev) => fillOwnSide(prev, role, userProfile));
+  }, [creatorRole, userProfile]);
+
+  const updateField = useCallback((key: string, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
-  };
+  }, []);
 
-  const updateFields = (fields: Partial<PlaceholderValueMap>) => {
+  const updateFields = useCallback((fields: Partial<PlaceholderValueMap>) => {
     setFormData((prev) => ({ ...prev, ...fields }));
-  };
+  }, []);
 
-  const toggleClause = (clauseId: string) => {
+  const toggleClause = useCallback((clauseId: string) => {
     const turningOn = !selectedClauses.includes(clauseId);
     setSelectedClauses((prev) => (prev.includes(clauseId) ? prev.filter((id) => id !== clauseId) : [...prev, clauseId]));
     if (turningOn) {
       const entry = template.clauseCatalog.find((c) => c.id === clauseId);
       if (entry) setFormData((prev) => ({ ...prev, ...template.defaultsFor(entry.fields, prev) }));
     }
-  };
+  }, [selectedClauses, template]);
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     const storageKey = `contract_draft_${contractType}`;
     localStorage.removeItem(storageKey);
     localStorage.removeItem(`${storageKey}_clauses`);
     setFormData(template.coreDefaults({}));
     setSelectedClauses([]);
-  };
+  }, [contractType, template]);
 
-  const value: ContractContextType = {
+  // Memoised, so the builder's pages only re-render when something they show has changed.
+  const value = useMemo<ContractContextType>(() => ({
     contractType,
     template,
     formData,
@@ -194,7 +205,7 @@ export function ContractProvider({
     userProfile,
     creatorRole,
     setCreatorRole
-  };
+  }), [contractType, template, formData, updateField, updateFields, selectedClauses, toggleClause, resetForm, isInitialized, userProfile, creatorRole, setCreatorRole]);
 
   return (
     <ContractContext.Provider value={value}>

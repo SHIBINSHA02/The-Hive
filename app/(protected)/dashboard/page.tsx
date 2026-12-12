@@ -4,21 +4,12 @@
 // Same soft-tile look as My contracts / Requests (.hive-site colours, landing fonts).
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, ArrowUpRight, CalendarClock, FilePlus2, Inbox, Plus, RefreshCw, ScanSearch } from "lucide-react";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
+import { OverviewProvider, useOverview } from "./_context/OverviewContext";
 import { STAGES, formatDate, timeAgo } from "@/components/dashboard/contractStatus";
-
-interface OverviewData {
-  fullName: string | null;
-  attention: { key: string; title: string; company: string; reason: string; href: string }[];
-  upcoming: { key: string; date: string; title: string; detail: string; href: string }[];
-  ratesDate?: string | null;
-  money: { currency: string; contracts: number; total: string; paid: string; outstanding: string; outstandingShort: string; paidPercent: number }[];
-  stages: { key: string; label: string; count: number }[];
-  recent: { _id: string; title: string; company: string; status: string; updatedAt: string | null; href: string }[];
-}
 
 const SHORTCUTS = [
   { href: "/dashboard/mycontracts/create-contract", icon: FilePlus2, title: "New contract", text: "Draft one from a template" },
@@ -42,41 +33,20 @@ function greetingFor(hour: number): string {
 }
 
 export default function OverviewPage() {
-  const [data, setData] = useState<OverviewData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  return (
+    <OverviewProvider>
+      <Overview />
+    </OverviewProvider>
+  );
+}
+
+function Overview() {
+  const { data, totalContracts, loading, error, reload } = useOverview();
   const [showAll, setShowAll] = useState(false);
-  // Set after mount so the server render and the browser agree. The banner only shows once the overview
-  // has loaded, so the greeting, name and summary all appear together.
-  const [greeting, setGreeting] = useState("Hello");
-  const [today, setToday] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const res = await fetch("/api/overview");
-      if (!res.ok) throw new Error("We couldn't load your overview.");
-      setData(await res.json());
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const now = new Date();
-    setGreeting(greetingFor(now.getHours()));
-    setToday(now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }));
-    load();
-  }, [load]);
 
   const attention = data?.attention ?? [];
   const shown = showAll ? attention : attention.slice(0, ATTENTION_LIMIT);
   const [mainMoney, ...otherMoney] = data?.money ?? [];
-  const totalContracts = data?.stages.reduce((n, s) => n + s.count, 0) ?? 0;
-  const inProgress = data?.stages.find((s) => s.key === "active")?.count ?? 0;
 
   return (
     <div
@@ -85,20 +55,7 @@ export default function OverviewPage() {
     >
       <div className="mx-auto w-full max-w-[100rem] space-y-3 px-3 py-4 sm:px-6 sm:py-6 lg:px-10 lg:py-10">
         {/* Header: placeholder until the overview has loaded, then it appears together with the rest. */}
-        {loading ? (
-          <HeroSkeleton />
-        ) : (
-          <Hero
-            greeting={greeting}
-            today={today}
-            name={data?.fullName ?? null}
-            needsYou={data ? attention.length : null}
-            inProgress={data ? inProgress : null}
-            total={data ? totalContracts : null}
-            outstanding={mainMoney?.outstandingShort ?? null}
-            outstandingLabel={otherMoney.length > 0 ? `Outstanding in ${mainMoney.currency}` : "Outstanding"}
-          />
-        )}
+        {loading ? <HeroSkeleton /> : <Hero />}
 
         {loading ? (
           <Skeleton />
@@ -109,7 +66,7 @@ export default function OverviewPage() {
             </div>
             <h2 className="mt-5 text-2xl font-normal tracking-[-0.04em] text-hv-ink">Couldn&apos;t load your overview.</h2>
             <p className="mt-1 text-[15px] text-hv-sub">{error || "Please try again."}</p>
-            <button type="button" onClick={load} className={`${btnLine} mt-6`}>
+            <button type="button" onClick={reload} className={`${btnLine} mt-6`}>
               <RefreshCw className="size-4" /> Try again
             </button>
           </section>
@@ -369,25 +326,20 @@ function summaryFor(needsYou: number, total: number): string {
   return needsYou === 1 ? "One thing is waiting on you today." : `${needsYou} things are waiting on you today.`;
 }
 
-function Hero({
-  greeting,
-  today,
-  name,
-  needsYou,
-  inProgress,
-  total,
-  outstanding,
-  outstandingLabel,
-}: {
-  greeting: string;
-  today: string;
-  name: string | null;
-  needsYou: number | null;
-  inProgress: number | null;
-  total: number | null;
-  outstanding: string | null;
-  outstandingLabel: string;
-}) {
+function Hero() {
+  const { data, totalContracts } = useOverview();
+  // Only shown once the overview has loaded, which is always in the browser: the visitor's own clock is right.
+  const [now] = useState(() => new Date());
+  const greeting = greetingFor(now.getHours());
+  const today = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+
+  const name = data?.fullName ?? null;
+  const needsYou = data ? data.attention.length : null;
+  const inProgress = data ? data.stages.find((s) => s.key === "active")?.count ?? 0 : null;
+  const total = data ? totalContracts : null;
+  const [mainMoney, ...otherMoney] = data?.money ?? [];
+  const outstanding = mainMoney?.outstandingShort ?? null;
+  const outstandingLabel = otherMoney.length > 0 ? `Outstanding in ${mainMoney.currency}` : "Outstanding";
   const figures = [
     needsYou !== null && { value: String(needsYou), label: needsYou === 1 ? "Needs you" : "Need you", href: "#needs-you" },
     inProgress !== null && { value: String(inProgress), label: "In progress", href: "/dashboard/mycontracts?stage=active" },

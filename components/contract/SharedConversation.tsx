@@ -1,30 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, usePathname } from "next/navigation";
 import { Plus, Send, MessageSquare } from "lucide-react";
 import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, BackLink } from "./ui";
+import { useContractRecord } from "@/contexts/ContractRecordContext";
 import type { ConversationType, ConversationThread } from "@/types/conversation";
 
 export default function ContractConversationPage() {
-  const params = useParams();
-  const pathname = usePathname();
-  
-  // Handle both [contractname] and [id] parameter names
-  const idValue = params.contractname || params.id;
-  const contractId = decodeURIComponent(idValue as string);
-
-  // Determine back link base
-  // Extract the status segment from the pathname, e.g. /dashboard/mycontracts/draft/:id/conversation → draft
-  const mycontractsMatch = pathname.match(/\/dashboard\/mycontracts\/([^/]+)\//);
-  const statusSegment = mycontractsMatch ? mycontractsMatch[1] : null;
-  const backPath = statusSegment
-    ? `/dashboard/mycontracts/${statusSegment}/${encodeURIComponent(contractId)}`
-    : `/dashboard/mycontracts`;
+  const { contractId, contract, contractHref: backPath } = useContractRecord();
+  const contractTitle = contract?.contractTitle;
 
   const [conversation, setConversation] = useState<ConversationType | null>(null);
   const [viewerInfo, setViewerInfo] = useState<{ role: string; senderProfileId: string } | null>(null);
-  const [contractTitle, setContractTitle] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
@@ -75,14 +62,6 @@ export default function ContractConversationPage() {
   useEffect(() => {
     if (!contractId) return;
     fetchConversation();
-  }, [contractId]);
-
-  useEffect(() => {
-    if (!contractId) return;
-    fetch(`/api/contracts/${contractId}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => json?.contract?.contractTitle && setContractTitle(json.contract.contractTitle))
-      .catch(() => {});
   }, [contractId]);
 
   const handleCreateThread = async (e: React.FormEvent) => {

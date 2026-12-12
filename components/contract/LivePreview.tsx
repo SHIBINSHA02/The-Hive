@@ -9,7 +9,7 @@ import { ArrowDown, CheckCircle2, FileText, X } from "lucide-react";
 import { useContract } from "@/app/(protected)/dashboard/mycontracts/create-contract/_context/ContractContext";
 import { focusField } from "@/app/(protected)/dashboard/mycontracts/create-contract/_components/StepShell";
 import { STEP_PATHS, fieldHref, stepOfField, type StepConfig } from "@/app/(protected)/dashboard/mycontracts/create-contract/_components/useStepStatus";
-import { ContractPaper, MARK_END, MARK_START } from "./ContractPaper";
+import { ContractPaper, MARK_END, MARK_START, PaperProvider } from "./ContractPaper";
 import { findSection, headingSlug, parseContract } from "./parseContract";
 
 /** Asks the live preview to scroll to (and briefly tint) the section an add-on clause writes. */
@@ -170,16 +170,15 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
           </div>
         ) : (
           <div className="mx-auto w-full max-w-[46rem] rounded-xl bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] @md:px-8 @md:py-10 @2xl:px-12 @2xl:py-12">
-            <ContractPaper
-              doc={doc}
-              compact
+            <PaperProvider
               kicker={template.templateConfig.name}
               logo={formData.COMPANY_LOGO || undefined}
               fieldLabel={fieldLabel}
               activeKey={activeKey}
               onBlank={onBlank}
-              highlightSection={flash}
-            />
+            >
+              <ContractPaper doc={doc} compact highlightSection={flash} />
+            </PaperProvider>
           </div>
         )}
       </div>

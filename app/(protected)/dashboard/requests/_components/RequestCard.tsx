@@ -8,15 +8,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Undo2 } from "lucide-react";
 import { Contract } from "@/types/contract";
+import { useRequests } from "../_context/RequestsContext";
 import { getContractHref, formatDate, initials, timeAgo } from "@/components/dashboard/contractStatus";
 
 export type RequestContract = Contract & { updatedAt?: string | null };
-
-interface RequestCardProps {
-  contract: RequestContract;
-  isOutbox: boolean;
-  onWithdraw?: (contract: RequestContract) => void;
-}
 
 /** Withdrawing (back to draft) is only possible while the request is out and not yet locked. */
 export function canWithdraw(c: Contract, isOutbox: boolean): boolean {
@@ -41,7 +36,9 @@ function Avatar({ src, name }: { src?: string; name?: string }) {
   );
 }
 
-export default function RequestCard({ contract, isOutbox, onWithdraw }: RequestCardProps) {
+export default function RequestCard({ contract }: { contract: RequestContract }) {
+  const { tab, askWithdraw } = useRequests();
+  const isOutbox = tab === "outbox";
   const id = contract._id || contract.contractId;
   const href = getContractHref(id, contract.contractStatus);
   const title = contract.contractTitle || "Untitled contract";
@@ -100,10 +97,10 @@ export default function RequestCard({ contract, isOutbox, onWithdraw }: RequestC
           {myTurn ? "Review now" : "Open"}
           <ArrowRight className="size-4 transition-transform group-hover/btn:translate-x-0.5" />
         </Link>
-        {canWithdraw(contract, isOutbox) && onWithdraw && (
+        {canWithdraw(contract, isOutbox) && (
           <button
             type="button"
-            onClick={() => onWithdraw(contract)}
+            onClick={() => askWithdraw(contract)}
             aria-label={`Withdraw ${title}`}
             title="Withdraw request"
             className="inline-flex h-11 items-center gap-2 rounded-full px-4 text-[0.9375rem] font-medium text-hv-red transition-colors hover:bg-hv-red-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-red"

@@ -9,7 +9,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Check, Pencil, Plus, Trash2 } from "lucide-react";
-import { PaperPiece, PaperProvider, flattenContract, sentenceCase, type PaperItem } from "@/components/contract/ContractPaper";
+import { PaperPiece, PaperProvider, flattenContract, sentenceCase, usePaper, type PaperItem } from "@/components/contract/ContractPaper";
 import { parseContract } from "@/components/contract/parseContract";
 import { focusRing } from "@/components/contract/ui";
 
@@ -44,18 +44,11 @@ type Editing = { index: number; draft: string; before: string[]; after: string[]
 export default function DocumentEditor({
   value,
   onChange,
-  fieldLabel,
-  kicker,
-  logo,
-  fallbackTitle,
 }: {
   value: string;
   onChange: (text: string) => void;
-  fieldLabel: (key: string) => string;
-  kicker?: string;
-  logo?: string;
-  fallbackTitle: string;
 }) {
+  const paper = usePaper();
   const chunks = useMemo(() => splitSections(value), [value]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -139,7 +132,7 @@ export default function DocumentEditor({
   }, [display, editing]);
 
   const hasTitle = rendered[0]?.title ?? false;
-  const masthead = { title: hasTitle ? display[0] : fallbackTitle, kicker, logo };
+  const masthead = { title: hasTitle ? display[0] : paper.title ?? "Agreement", kicker: paper.kicker, logo: paper.logo };
   const sections = display.map((c, i) => ({ i, label: chunkLabel(c, rendered[i].title) })).filter((s) => !rendered[s.i].title);
 
   const editor = (e: Editing) => (
@@ -269,7 +262,7 @@ export default function DocumentEditor({
                     <span className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-hv-card px-2.5 py-1 text-xs font-medium text-hv-sub opacity-0 shadow-sm ring-1 ring-hv-line transition-opacity group-hover/sec:opacity-100">
                       <Pencil className="size-3" /> Edit
                     </span>
-                    <PaperProvider fieldLabel={fieldLabel} onBlank={(key) => open(i, key)}>
+                    <PaperProvider {...paper} onBlank={(key) => open(i, key)}>
                       {r.title ? (
                         <PaperPiece item={{ kind: "masthead" }} masthead={masthead} anchors={false} />
                       ) : (

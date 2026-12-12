@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, PanelLeft, Plus } from "lucide-react";
-import { HighlightWrap, PaperPiece, PaperProvider, flattenContract, type CoverInfo, type PaperItem } from "./ContractPaper";
+import { HighlightWrap, PaperPiece, flattenContract, usePaper, type CoverInfo, type PaperItem } from "./ContractPaper";
 import type { ParsedContract, Signatory } from "./parseContract";
 import { focusRing } from "./ui";
 
@@ -43,11 +43,6 @@ const pageText = "@container [overflow-wrap:anywhere] text-[12.5px] leading-[1.7
 
 type Props = {
   doc: ParsedContract;
-  fieldLabel: (key: string) => string;
-  title: string;
-  kicker?: string;
-  logo?: string;
-  refId?: string;
   /** Left side of every page footer, e.g. "Acme Ltd · Jo Dev". */
   footer?: string;
   fileName: string;
@@ -129,11 +124,6 @@ function flattenColours(root: HTMLElement) {
 
 export function ContractPdfViewer({
   doc,
-  fieldLabel,
-  title,
-  kicker,
-  logo,
-  refId,
   footer,
   fileName,
   exporting = false,
@@ -143,6 +133,7 @@ export function ContractPdfViewer({
   exportOptions = DEFAULT_EXPORT_OPTIONS,
   className = "",
 }: Props) {
+  const { kicker, logo, refId } = usePaper();
   const items = useMemo(() => flattenContract(doc), [doc]);
   const signatories: Signatory[] = useMemo(() => doc.sections.flatMap((sec) => sec.signatories ?? []), [doc]);
   // Page one opens with who the agreement is between and its key facts, not straight into clause text.
@@ -323,8 +314,6 @@ export function ContractPdfViewer({
       <Page
         n={n}
         total={exportPages.length}
-        title={title}
-        refId={refId}
         footer={footer}
         brand={exportOptions.brandLabel}
         strip={exportOptions.signEveryPage && !(last && exportOptions.signFinalPage) ? signatories : undefined}
@@ -339,7 +328,7 @@ export function ContractPdfViewer({
   };
 
   const renderPage = (indices: number[], n: number) => (
-    <Page n={n} total={total} title={title} refId={refId} footer={footer}>
+    <Page n={n} total={total} footer={footer}>
       {indices.map((i) => (
         <PaperPiece key={i} item={items[i]} masthead={masthead} anchors={false} />
       ))}
@@ -347,7 +336,7 @@ export function ContractPdfViewer({
   );
   // Canvas pages (not the export copy): pieces carry a marker for jumping and can be tinted.
   const renderCanvasPage = (indices: number[], n: number) => (
-    <Page n={n} total={total} title={title} refId={refId} footer={footer}>
+    <Page n={n} total={total} footer={footer}>
       {indices.map((i) => (
         <div key={i} data-piece={i}>
           <HighlightWrap on={!!tinted && items[i].section === tinted}>
@@ -361,133 +350,131 @@ export function ContractPdfViewer({
   const tool = `grid size-9 place-items-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent ${focusRing}`;
 
   return (
-    <PaperProvider fieldLabel={fieldLabel}>
-      <div className={`flex min-h-0 flex-col overflow-hidden rounded-[1.75rem] bg-[#2a2a2e] text-white ${className}`}>
-        {/* ---------- toolbar ---------- */}
-        <div className="flex items-center gap-1 border-b border-white/10 px-2 py-2 sm:gap-2 sm:px-3 sm:py-2.5">
+    <div className={`flex min-h-0 flex-col overflow-hidden rounded-[1.75rem] bg-[#2a2a2e] text-white ${className}`}>
+      {/* ---------- toolbar ---------- */}
+      <div className="flex items-center gap-1 border-b border-white/10 px-2 py-2 sm:gap-2 sm:px-3 sm:py-2.5">
+        <button
+          type="button"
+          onClick={() => setThumbs((t) => !t)}
+          aria-pressed={thumbs}
+          aria-label="Page thumbnails"
+          className={`${tool} hidden lg:grid ${thumbs ? "bg-white/10 text-white" : ""}`}
+        >
+          <PanelLeft className="size-4" />
+        </button>
+
+        <div className="flex items-center gap-0.5 sm:ml-auto sm:gap-1">
+          <button type="button" onClick={() => goTo(current - 1)} disabled={current <= 0} aria-label="Previous page" className={tool}>
+            <ChevronLeft className="size-4" />
+          </button>
+          <span className="min-w-[3.5rem] text-center text-sm tabular-nums text-white/90" aria-live="polite">
+            {total ? current + 1 : 0} / {total}
+          </span>
+          <button type="button" onClick={() => goTo(current + 1)} disabled={current >= total - 1} aria-label="Next page" className={tool}>
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
+
+        <div className="ml-auto flex items-center gap-0.5 border-l border-white/10 pl-1.5 sm:gap-1 sm:pl-2">
+          <button type="button" onClick={zoomOut} aria-label="Zoom out" className={tool}>
+            <Minus className="size-4" />
+          </button>
           <button
             type="button"
-            onClick={() => setThumbs((t) => !t)}
-            aria-pressed={thumbs}
-            aria-label="Page thumbnails"
-            className={`${tool} hidden lg:grid ${thumbs ? "bg-white/10 text-white" : ""}`}
+            onClick={() => setZoomKeepPage(zoom === null ? 1 : null)}
+            className={`h-9 min-w-[3.25rem] rounded-full px-1.5 text-sm tabular-nums text-white/90 hover:bg-white/10 ${focusRing}`}
+            title={zoom === null ? "Actual size" : "Fit to width"}
           >
-            <PanelLeft className="size-4" />
+            {Math.round(scale * 100)}%
           </button>
-
-          <div className="flex items-center gap-0.5 sm:ml-auto sm:gap-1">
-            <button type="button" onClick={() => goTo(current - 1)} disabled={current <= 0} aria-label="Previous page" className={tool}>
-              <ChevronLeft className="size-4" />
-            </button>
-            <span className="min-w-[3.5rem] text-center text-sm tabular-nums text-white/90" aria-live="polite">
-              {total ? current + 1 : 0} / {total}
-            </span>
-            <button type="button" onClick={() => goTo(current + 1)} disabled={current >= total - 1} aria-label="Next page" className={tool}>
-              <ChevronRight className="size-4" />
-            </button>
-          </div>
-
-          <div className="ml-auto flex items-center gap-0.5 border-l border-white/10 pl-1.5 sm:gap-1 sm:pl-2">
-            <button type="button" onClick={zoomOut} aria-label="Zoom out" className={tool}>
-              <Minus className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoomKeepPage(zoom === null ? 1 : null)}
-              className={`h-9 min-w-[3.25rem] rounded-full px-1.5 text-sm tabular-nums text-white/90 hover:bg-white/10 ${focusRing}`}
-              title={zoom === null ? "Actual size" : "Fit to width"}
-            >
-              {Math.round(scale * 100)}%
-            </button>
-            <button type="button" onClick={zoomIn} aria-label="Zoom in" className={tool}>
-              <Plus className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoomKeepPage(null)}
-              aria-label="Fit to width"
-              aria-pressed={zoom === null}
-              className={`${tool} hidden sm:grid ${zoom === null ? "bg-white/10 text-white" : ""}`}
-            >
-              <Maximize2 className="size-4" />
-            </button>
-          </div>
-
+          <button type="button" onClick={zoomIn} aria-label="Zoom in" className={tool}>
+            <Plus className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoomKeepPage(null)}
+            aria-label="Fit to width"
+            aria-pressed={zoom === null}
+            className={`${tool} hidden sm:grid ${zoom === null ? "bg-white/10 text-white" : ""}`}
+          >
+            <Maximize2 className="size-4" />
+          </button>
         </div>
 
-        <div className="flex min-h-0 flex-1">
-          {/* ---------- thumbnails ---------- */}
-          {thumbs && (
-            <nav aria-label="Pages" className="hidden w-44 shrink-0 overflow-y-auto border-r border-white/10 p-4 [scrollbar-width:thin] lg:block">
-              <ol className="space-y-4">
-                {pages.map((indices, n) => (
-                  <li key={n}>
-                    <button type="button" onClick={() => goTo(n)} className={`group block w-full rounded-md ${focusRing}`} aria-label={`Page ${n + 1}`}>
-                      <span
-                        className={`relative mx-auto block overflow-hidden rounded-[3px] bg-white ring-offset-2 ring-offset-[#2a2a2e] transition ${
-                          n === current ? "ring-2 ring-hv-sky" : "opacity-80 group-hover:opacity-100"
-                        }`}
-                        style={{ width: PAGE_W * THUMB, height: PAGE_H * THUMB }}
-                      >
-                        <span className="pointer-events-none absolute left-0 top-0 block origin-top-left" style={{ transform: `scale(${THUMB})` }} aria-hidden="true" inert>
-                          {renderPage(indices, n)}
-                        </span>
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        {/* ---------- thumbnails ---------- */}
+        {thumbs && (
+          <nav aria-label="Pages" className="hidden w-44 shrink-0 overflow-y-auto border-r border-white/10 p-4 [scrollbar-width:thin] lg:block">
+            <ol className="space-y-4">
+              {pages.map((indices, n) => (
+                <li key={n}>
+                  <button type="button" onClick={() => goTo(n)} className={`group block w-full rounded-md ${focusRing}`} aria-label={`Page ${n + 1}`}>
+                    <span
+                      className={`relative mx-auto block overflow-hidden rounded-[3px] bg-white ring-offset-2 ring-offset-[#2a2a2e] transition ${
+                        n === current ? "ring-2 ring-hv-sky" : "opacity-80 group-hover:opacity-100"
+                      }`}
+                      style={{ width: PAGE_W * THUMB, height: PAGE_H * THUMB }}
+                    >
+                      <span className="pointer-events-none absolute left-0 top-0 block origin-top-left" style={{ transform: `scale(${THUMB})` }} aria-hidden="true" inert>
+                        {renderPage(indices, n)}
                       </span>
-                      <span className={`mt-1.5 block text-center text-xs tabular-nums ${n === current ? "text-white" : "text-white/50"}`}>{n + 1}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          )}
+                    </span>
+                    <span className={`mt-1.5 block text-center text-xs tabular-nums ${n === current ? "text-white" : "text-white/50"}`}>{n + 1}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
 
-          {/* ---------- pages ---------- */}
-          <div ref={canvasRef} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-auto px-2 py-3 sm:px-6 sm:py-6 [scrollbar-color:rgba(255,255,255,0.25)_transparent]">
-            {total === 0 ? (
-              <div className="grid h-full place-items-center text-sm text-white/60">
-                <Loader2 className="size-5 animate-spin" />
-              </div>
-            ) : (
-              <div className="mx-auto flex w-max flex-col items-center" style={{ gap: GAP }}>
-                {pages.map((indices, n) => (
-                  <div
-                    key={n}
-                    className="relative shrink-0 shadow-[0_2px_6px_rgba(0,0,0,0.35),0_12px_32px_rgba(0,0,0,0.3)]"
-                    style={{ width: PAGE_W * scale, height: PAGE_H * scale }}
-                  >
-                    <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
-                      {renderCanvasPage(indices, n)}
-                    </div>
+        {/* ---------- pages ---------- */}
+        <div ref={canvasRef} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-auto px-2 py-3 sm:px-6 sm:py-6 [scrollbar-color:rgba(255,255,255,0.25)_transparent]">
+          {total === 0 ? (
+            <div className="grid h-full place-items-center text-sm text-white/60">
+              <Loader2 className="size-5 animate-spin" />
+            </div>
+          ) : (
+            <div className="mx-auto flex w-max flex-col items-center" style={{ gap: GAP }}>
+              {pages.map((indices, n) => (
+                <div
+                  key={n}
+                  className="relative shrink-0 shadow-[0_2px_6px_rgba(0,0,0,0.35),0_12px_32px_rgba(0,0,0,0.3)]"
+                  style={{ width: PAGE_W * scale, height: PAGE_H * scale }}
+                >
+                  <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
+                    {renderCanvasPage(indices, n)}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
+      </div>
 
-        {/* Off-screen: every piece at page width, for measuring. */}
+      {/* Off-screen: every piece at page width, for measuring. */}
+      <div aria-hidden="true" className="pointer-events-none fixed top-0" style={{ left: -10000 }} inert>
+        <div ref={measureRef} className={pageText} style={{ width: CONTENT_W }}>
+          {items.map((item, i) => (
+            <div key={i} className="flow-root">
+              <PaperPiece item={item} masthead={masthead} anchors={false} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Off-screen: pages at full size while a PDF is being made. */}
+      {exporting && (
         <div aria-hidden="true" className="pointer-events-none fixed top-0" style={{ left: -10000 }} inert>
-          <div ref={measureRef} className={pageText} style={{ width: CONTENT_W }}>
-            {items.map((item, i) => (
-              <div key={i} className="flow-root">
-                <PaperPiece item={item} masthead={masthead} anchors={false} />
-              </div>
+          <div ref={exportRef}>
+            {exportPages.map((indices, n) => (
+              <div key={n}>{renderExportPage(indices, n)}</div>
             ))}
           </div>
         </div>
-
-        {/* Off-screen: pages at full size while a PDF is being made. */}
-        {exporting && (
-          <div aria-hidden="true" className="pointer-events-none fixed top-0" style={{ left: -10000 }} inert>
-            <div ref={exportRef}>
-              {exportPages.map((indices, n) => (
-                <div key={n}>{renderExportPage(indices, n)}</div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </PaperProvider>
+      )}
+    </div>
   );
 }
 
@@ -566,8 +553,6 @@ function SignOffBlock({ signatories, top }: { signatories: Signatory[]; top: num
 function Page({
   n,
   total,
-  title,
-  refId,
   footer,
   brand,
   strip,
@@ -577,8 +562,6 @@ function Page({
 }: {
   n: number;
   total: number;
-  title: string;
-  refId?: string;
   footer?: string;
   brand?: boolean;
   strip?: Signatory[];
@@ -586,6 +569,7 @@ function Page({
   signOffTop?: number;
   children: ReactNode;
 }) {
+  const { title = "", refId } = usePaper();
   return (
     <div className="relative overflow-hidden bg-white" style={{ width: PAGE_W, height: PAGE_H }}>
       <div className="absolute inset-x-0 top-0 flex items-end justify-between gap-6 text-[10px] text-hv-muted" style={{ height: 56, padding: `0 ${PAD_X}px` }}>

@@ -7,7 +7,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, FilePlus2, Play, RefreshCw, Send, X, type LucideIcon } from "lucide-react";
-import type { Contract, ContractLink, TimelineStep } from "@/types/contract";
+import { useLoadedContract } from "@/contexts/ContractRecordContext";
+import type { ContractLink, TimelineStep } from "@/types/contract";
 import { formatDate, getContractHref, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
 import { focusRing } from "./ui";
 
@@ -48,7 +49,8 @@ const COLLAPSED = 6;
 // Steps that happen to the contract rather than being done by one person.
 const IMPERSONAL = new Set<TimelineStep["type"]>(["renewed_from", "activate", "complete", "terminate"]);
 
-export default function LifecycleTimeline({ contract, className = "" }: { contract: Contract; className?: string }) {
+export default function LifecycleTimeline({ className = "" }: { className?: string }) {
+  const contract = useLoadedContract();
   const [all, setAll] = useState(false);
   const steps = contract.timeline ?? [];
   const mySide = contract.viewerRole === "owner" ? "owner" : "partyB";

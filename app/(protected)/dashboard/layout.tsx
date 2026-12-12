@@ -7,15 +7,24 @@
 import Sidebar from "@/components/Sidebar";
 import BottomNav from "@/components/BottomNav";
 import { PreferencesProvider } from "@/components/preferences/PreferencesProvider";
-import { useEffect, useState } from "react";
+import { DashboardShellProvider, useDashboardShell } from "@/contexts/DashboardShellContext";
+import { ToastProvider } from "@/contexts/ToastContext";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  return (
+    <DashboardShellProvider>
+      <ToastProvider>
+        <Shell>{children}</Shell>
+      </ToastProvider>
+    </DashboardShellProvider>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const { isContractPage } = useDashboardShell();
   const pathname = usePathname();
-  // A single contract (and its document, conversation, risk check, editor) is a drill-down with its own
-  // action bar at the bottom on phones, so the app's bottom tabs are hidden there.
-  const hideBottomNav = /^\/dashboard\/mycontracts\/(draft|negotiate|onprogress|other)\/[^/]+/.test(pathname ?? "");
 
   // Each page starts at the top: <main> keeps its scroll position across client navigations otherwise.
   useEffect(() => {
@@ -24,25 +33,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-dvh overflow-hidden bg-white">
-      {/* Sidebar Component */}
-      <Sidebar
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-        onOpenMenu={hideBottomNav ? () => setIsSidebarOpen(true) : undefined}
-      />
+      <Sidebar />
 
       {/* Main Content Area */}
       {/* On phones, main runs behind the bottom nav (which hides on scroll down); the extra bottom padding
           (nav height + the usual 1.5rem) keeps the last content clear of it. pt-16 clears the fixed mobile top bar (h-16). */}
       <main
         id="app-main"
-        className={`${hideBottomNav ? "" : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-16 md:p-8`}
+        className={`${isContractPage ? "" : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-16 md:p-8`}
       >
         <PreferencesProvider>{children}</PreferencesProvider>
       </main>
 
-      {!hideBottomNav && <BottomNav moreOpen={isSidebarOpen} onMore={() => setIsSidebarOpen((open) => !open)} />}
+      {!isContractPage && <BottomNav />}
     </div>
-    
   );
 }

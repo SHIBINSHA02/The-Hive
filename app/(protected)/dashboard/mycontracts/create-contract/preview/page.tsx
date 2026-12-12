@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, CheckCircle2, Download, Loader2, Pencil, Save, X } from "lucide-react";
-import { ContractPaper } from "@/components/contract/ContractPaper";
+import { ContractPaper, PaperProvider } from "@/components/contract/ContractPaper";
 import { ContractOutline } from "@/components/contract/ContractOutline";
 import { ContractPdfViewer, DEFAULT_EXPORT_OPTIONS, type PdfExportOptions } from "@/components/contract/ContractPdfViewer";
 import DownloadDialog from "@/components/contract/DownloadDialog";
@@ -16,10 +16,9 @@ import { parseContract } from "@/components/contract/parseContract";
 import { LogoUpload, focusRing } from "@/components/contract/ui";
 import { initials } from "@/components/dashboard/contractStatus";
 import { formatCurrency } from "@/lib/currency";
+import { useToast } from "@/contexts/ToastContext";
 import { useContract } from "../_context/ContractContext";
 import { builderHref, fieldHref, useStepStatus } from "../_components/useStepStatus";
-
-type Toast = { kind: "success" | "error"; message: string } | null;
 
 function parseDay(s?: string) {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
@@ -33,22 +32,17 @@ const btn = `inline-flex h-10 items-center justify-center gap-2 rounded-full px-
 
 export default function ReviewPage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const { contractType: type, template, formData, selectedClauses, resetForm, updateField } = useContract();
   const { missing, steps } = useStepStatus();
 
   const [busy, setBusy] = useState<null | "save" | "pdf">(null);
-  const [toast, setToast] = useState<Toast>(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOptions, setExportOptions] = useState<PdfExportOptions>(DEFAULT_EXPORT_OPTIONS);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [refId, setRefId] = useState("");
 
   useEffect(() => setRefId(Math.random().toString(36).slice(2, 8).toUpperCase()), []);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const text = useMemo(
     () => template.generateContract({ placeholderValues: formData, selectedOptionalClauses: selectedClauses, isDraft: true }),
@@ -74,7 +68,7 @@ export default function ReviewPage() {
   // Same pages, options and file name as the download on a saved contract's document page.
   const openDownload = () => {
     if (!ready) {
-      setToast({ kind: "error", message: "Fill in the required fields first." });
+      showToast("error", "Fill in the required fields first.");
       return;
     }
     setPageCount(null);
@@ -87,9 +81,7 @@ export default function ReviewPage() {
   };
   const onExportEnd = (ok: boolean) => {
     setBusy(null);
-    setToast(
-      ok ? { kind: "success", message: "PDF downloaded." } : { kind: "error", message: "Couldn't make the PDF. Please try again." }
-    );
+    showToast(ok ? "success" : "error", ok ? "PDF downloaded." : "Couldn't make the PDF. Please try again.");
   };
 
   const handleSave = async () => {
@@ -108,7 +100,7 @@ export default function ReviewPage() {
       router.push("/dashboard/mycontracts?status=created");
     } catch (error) {
       console.error(error);
-      setToast({ kind: "error", message: error instanceof Error ? error.message : "Couldn't save the contract." });
+      showToast("error", error instanceof Error ? error.message : "Couldn't save the contract.");
       setBusy(null);
     }
   };
@@ -185,14 +177,15 @@ export default function ReviewPage() {
         {/* ---------- DOCUMENT ---------- */}
         <div className="order-2 min-w-0 xl:order-none">
           <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
-            <ContractPaper
-              doc={doc}
-              kicker={template.templateConfig.name}
-              logo={formData.COMPANY_LOGO || undefined}
-              meta={refId ? `Ref ${refId}` : undefined}
+            <PaperProvider
               fieldLabel={fieldLabel}
               onBlank={goToBlank}
-            />
+              kicker={template.templateConfig.name}
+              logo={formData.COMPANY_LOGO || undefined}
+              refId={refId || undefined}
+            >
+              <ContractPaper doc={doc} />
+            </PaperProvider>
           </div>
         </div>
 
@@ -322,19 +315,22 @@ export default function ReviewPage() {
       {/* Off-screen: lays out the A4 pages the PDF is made from. */}
       {(downloadOpen || busy === "pdf") && (
         <div aria-hidden="true" inert className="pointer-events-none fixed top-0 h-[40rem] w-[60rem]" style={{ left: -10000 }}>
-          <ContractPdfViewer
-            doc={doc}
+          <PaperProvider
             fieldLabel={fieldLabel}
             title={title}
             kicker={formData.PARTY_B_NAME || undefined}
             logo={formData.COMPANY_LOGO || undefined}
-            footer={[formData.PARTY_A_NAME, formData.PARTY_B_NAME].filter(Boolean).join(" · ") || undefined}
-            fileName={fileName}
-            exporting={busy === "pdf" && pageCount !== null}
-            onExportEnd={onExportEnd}
-            onPageCount={setPageCount}
-            exportOptions={exportOptions}
-          />
+          >
+            <ContractPdfViewer
+              doc={doc}
+              footer={[formData.PARTY_A_NAME, formData.PARTY_B_NAME].filter(Boolean).join(" · ") || undefined}
+              fileName={fileName}
+              exporting={busy === "pdf" && pageCount !== null}
+              onExportEnd={onExportEnd}
+              onPageCount={setPageCount}
+              exportOptions={exportOptions}
+            />
+          </PaperProvider>
         </div>
       )}
       {downloadOpen && (
@@ -344,21 +340,6 @@ export default function ReviewPage() {
           onClose={() => setDownloadOpen(false)}
           onDownload={startDownload}
         />
-      )}
-
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full px-5 py-3 text-[0.9375rem] font-medium text-white motion-safe:animate-[hv-up_0.3s_ease-out_both] md:bottom-6 ${
-            toast.kind === "success" ? "bg-hv-ink" : "bg-hv-red"
-          }`}
-        >
-          {toast.kind === "success" ? <CheckCircle2 className="size-5 shrink-0 text-hv-sky" /> : <AlertTriangle className="size-5 shrink-0" />}
-          {toast.message}
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-1 opacity-70 hover:opacity-100">
-            <X className="size-4" />
-          </button>
-        </div>
       )}
     </>
   );

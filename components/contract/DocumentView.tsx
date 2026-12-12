@@ -9,7 +9,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -35,16 +35,17 @@ import HighlightEditor from "./HighlightEditor";
 import { Money } from "@/components/preferences/PreferencesProvider";
 import { formatDate, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
 import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
-import type { Contract, Financial } from "@/types/contract";
+import { useContractRecord } from "@/contexts/ContractRecordContext";
+import { useToast } from "@/contexts/ToastContext";
 import { useUrlChoice } from "@/lib/useUrlState";
-import { ContractPaper, sentenceCase } from "./ContractPaper";
+import { ContractPaper, PaperProvider, sentenceCase } from "./ContractPaper";
 import { ContractOutline } from "./ContractOutline";
 import { ContractPdfViewer, DEFAULT_EXPORT_OPTIONS, type PdfExportOptions } from "./ContractPdfViewer";
 import DownloadDialog from "./DownloadDialog";
 import { findSection, parseContract } from "./parseContract";
 import DiffView from "./DiffView";
 import { describeVersion, versionsOf } from "./versionLabels";
-import { PageShell, chip, focusRing, tile, useToast, BackLink } from "./ui";
+import { PageShell, chip, focusRing, tile, BackLink } from "./ui";
 
 // useSearchParams (Document/Changes in the URL) needs a Suspense boundary in the App Router.
 export default function DocumentView() {
@@ -77,16 +78,10 @@ const md: Components = {
 };
 
 function DocumentPage() {
-  const { contractname } = useParams();
-  const contractId = decodeURIComponent(contractname as string);
+  const { contractId, contract, contractHref: backHref, finance, loading, error, isFresh, refresh } = useContractRecord();
   const pathname = usePathname();
-  const backHref = pathname.replace(/\/document\/?$/, "");
-  const { toast, showToast } = useToast();
+  const { showToast } = useToast();
 
-  const [contract, setContract] = useState<Contract | null>(null);
-  const [finance, setFinance] = useState<Financial | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false); // text-only documents
   const [exporting, setExporting] = useState(false); // laid-out pages
   const [pageCount, setPageCount] = useState<number | null>(null);
@@ -102,29 +97,7 @@ function DocumentPage() {
   }, [contentsOpen]);
   // Which earlier version "Changes" compares with the current text (index into versions); null = the one before current.
   const [baseIndex, setBaseIndex] = useState<number | null>(null);
-    const [view, setView] = useUrlChoice("view", "pages", ["pages", "text", "changes"] as const);
-
-  // `quiet` reloads (after sending changes) keep the page on screen instead of showing the skeleton.
-  const load = useCallback(
-    async (quiet = false) => {
-      try {
-        if (!quiet) setLoading(true);
-        const res = await fetch(`/api/contracts/${contractId}`, { cache: "no-store" });
-        if (!res.ok) throw new Error("We couldn't load this contract.");
-        const data = await res.json();
-        setContract(data.contract);
-        setFinance(data.finance ?? null);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Something went wrong.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [contractId]
-  );
-  useEffect(() => {
-    load();
-  }, [load]);
+  const [view, setView] = useUrlChoice("view", "pages", ["pages", "text", "changes"] as const);
 
   const content = contract?.contractContent ?? "";
 
@@ -137,7 +110,6 @@ function DocumentPage() {
   const canEditDraft = status === "draft" && contract?.viewerRole === "owner";
   const negotiating = status === "sent_for_review" || status === "in_negotiation";
   const myTurn = negotiating && (!contract?.currentTurn || contract.currentTurn === side);
-  const draftEditHref = `/dashboard/mycontracts/draft/${encodeURIComponent(contractId)}/edit`;
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -161,12 +133,13 @@ function DocumentPage() {
     setConfirmDiscard(false);
   };
 
-  // Links like .../document?edit=1 open straight into editing when it's your turn.
+  // Links like .../document?edit=1 open straight into editing when it's your turn (once the latest version is
+  // here, so an edit never starts from an outdated text).
   const wantsEdit = useSearchParams().get("edit") === "1";
   useEffect(() => {
-    if (wantsEdit && myTurn && !editing && contract) startEditing();
+    if (wantsEdit && myTurn && !editing && isFresh) startEditing();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantsEdit, myTurn, contract?.contractId]);
+  }, [wantsEdit, myTurn, isFresh]);
 
   // .../document?download=1 (the download button on My contracts) opens the download dialog once the
   // contract is here. The flag is then dropped from the URL, so a reload or Back doesn't open it again.
@@ -202,7 +175,7 @@ function DocumentPage() {
       // Keep the AI search index in step with the new text; nothing waits on it.
       fetch(`/api/contracts/${contractId}/reembed`, { method: "POST" }).catch(() => {});
       stopEditing();
-      await load(true);
+      await refresh();
       showToast("success", `Changes sent. It's now ${other}'s turn.`);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Couldn't send your changes.");
@@ -297,13 +270,13 @@ function DocumentPage() {
       </PageShell>
     );
 
-  if (error || !contract)
+  if (!contract)
     return (
       <PageShell>
         {backLink}
         <div className={`${tile} flex items-center gap-3 text-hv-red`}>
           <AlertTriangle className="size-5 shrink-0" />
-          <p className="text-[15px]">{error || "Contract not found."}</p>
+          <p className="text-[15px]">{error}</p>
         </div>
       </PageShell>
     );
@@ -386,14 +359,14 @@ function DocumentPage() {
       {(canEditDraft || negotiating) && (
         <>
           {canEditDraft ? (
-            <Link href={draftEditHref} className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`}>
+            <Link href={`${backHref}/edit`} className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep ${focusRing}`}>
               <Pencil className="size-4" /> Edit draft
             </Link>
           ) : (
             <button
               type="button"
               onClick={startEditing}
-              disabled={!myTurn}
+              disabled={!myTurn || !isFresh}
               className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-hv-brand px-4 text-sm font-medium text-white transition-colors hover:bg-hv-brand-deep disabled:cursor-not-allowed disabled:bg-hv-chip disabled:text-hv-muted ${focusRing}`}
             >
               <Pencil className="size-4" /> Edit &amp; propose changes
@@ -528,14 +501,7 @@ function DocumentPage() {
           />
         </div>
       ) : structured ? (
-        <DocumentEditor
-          value={draft}
-          onChange={setDraft}
-          fieldLabel={fieldLabel}
-          kicker={contract.companyName || undefined}
-          logo={contract.companyLogoUrl || undefined}
-          fallbackTitle={title}
-        />
+        <DocumentEditor value={draft} onChange={setDraft} />
       ) : (
         <div className="pt-2">
           <HighlightEditor value={draft} onChange={setDraft} base={content} />
@@ -574,101 +540,98 @@ function DocumentPage() {
               </button>
             </div>
           )}
-          {/* The page viewer stays mounted (off-screen) in the other views so Download PDF always gives the laid-out pages. */}
-          {structured && (
-            <div
-              aria-hidden={mode !== "pages" || editing || undefined}
-              inert={mode !== "pages" || editing}
-              className={mode === "pages" && !editing ? "" : "pointer-events-none fixed top-0 h-[40rem] w-[60rem]"}
-              style={mode === "pages" && !editing ? undefined : { left: -10000 }}
-            >
-              <ContractPdfViewer
-                doc={doc}
-                fieldLabel={fieldLabel}
-                title={title}
-                kicker={contract.companyName || undefined}
-                logo={contract.companyLogoUrl || undefined}
-                refId={refId}
-                footer={[contract.clientName, contract.contractorName].filter(Boolean).join(" · ") || undefined}
-                fileName={fileName}
-                exporting={exporting}
-                onExportEnd={onExportEnd}
-                onPageCount={setPageCount}
-                focusSection={mode === "pages" ? focusedId : null}
-                exportOptions={exportOptions}
-                className="h-[calc(100dvh-11rem)] min-h-[28rem] md:h-[calc(100dvh-8.5rem)]"
-              />
-            </div>
-          )}
-          {editing ? (
-            editPanel
-          ) : showChanges && base ? (
-            <section className="overflow-hidden rounded-[1.75rem] bg-hv-card">
-              <div className="flex flex-wrap items-center gap-3 border-b border-hv-line px-4 py-3 sm:px-5 sm:py-4">
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[15px] font-medium text-hv-ink">
-                    Version {baseNumber} → version {latest.revision} (current)
-                  </h2>
-                  <p className="text-sm text-hv-sub">
-                    Latest: {describeVersion(latest, contract)} · {formatDate(latest.updatedAt) ?? "—"}
-                  </p>
+          {/* What the page viewer, the section editor and the text below all show. */}
+          <PaperProvider
+            fieldLabel={fieldLabel}
+            title={title}
+            kicker={contract.companyName || undefined}
+            logo={contract.companyLogoUrl || undefined}
+            refId={refId}
+          >
+            {/* The page viewer stays mounted (off-screen) in the other views so Download PDF always gives the laid-out pages. */}
+            {structured && (
+              <div
+                aria-hidden={mode !== "pages" || editing || undefined}
+                inert={mode !== "pages" || editing}
+                className={mode === "pages" && !editing ? "" : "pointer-events-none fixed top-0 h-[40rem] w-[60rem]"}
+                style={mode === "pages" && !editing ? undefined : { left: -10000 }}
+              >
+                <ContractPdfViewer
+                  doc={doc}
+                  footer={[contract.clientName, contract.contractorName].filter(Boolean).join(" · ") || undefined}
+                  fileName={fileName}
+                  exporting={exporting}
+                  onExportEnd={onExportEnd}
+                  onPageCount={setPageCount}
+                  focusSection={mode === "pages" ? focusedId : null}
+                  exportOptions={exportOptions}
+                  className="h-[calc(100dvh-11rem)] min-h-[28rem] md:h-[calc(100dvh-8.5rem)]"
+                />
+              </div>
+            )}
+            {editing ? (
+              editPanel
+            ) : showChanges && base ? (
+              <section className="overflow-hidden rounded-[1.75rem] bg-hv-card">
+                <div className="flex flex-wrap items-center gap-3 border-b border-hv-line px-4 py-3 sm:px-5 sm:py-4">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[15px] font-medium text-hv-ink">
+                      Version {baseNumber} → version {latest.revision} (current)
+                    </h2>
+                    <p className="text-sm text-hv-sub">
+                      Latest: {describeVersion(latest, contract)} · {formatDate(latest.updatedAt) ?? "—"}
+                    </p>
+                  </div>
+                  {history.length > 1 && (
+                    <label className="relative">
+                      <span className="sr-only">Compare with</span>
+                      <select
+                        value={baseIndex ?? history.length - 1}
+                        onChange={(e) => setBaseIndex(Number(e.target.value))}
+                        className={`h-9 appearance-none rounded-full bg-hv-chip pl-3.5 pr-9 text-sm font-medium text-hv-ink ${focusRing}`}
+                      >
+                        {history.map((h, i) => (
+                          <option key={h.revision} value={i}>
+                            Compare with version {h.revision} · {formatDate(h.updatedAt) ?? "—"}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-hv-sub" />
+                    </label>
+                  )}
                 </div>
-                {history.length > 1 && (
-                  <label className="relative">
-                    <span className="sr-only">Compare with</span>
-                    <select
-                      value={baseIndex ?? history.length - 1}
-                      onChange={(e) => setBaseIndex(Number(e.target.value))}
-                      className={`h-9 appearance-none rounded-full bg-hv-chip pl-3.5 pr-9 text-sm font-medium text-hv-ink ${focusRing}`}
-                    >
-                      {history.map((h, i) => (
-                        <option key={h.revision} value={i}>
-                          Compare with version {h.revision} · {formatDate(h.updatedAt) ?? "—"}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-hv-sub" />
-                  </label>
+                <div className="p-2 sm:p-4">
+                  <DiffView
+                    oldText={base.content}
+                    newText={content}
+                    oldLabel={`version ${baseNumber}`}
+                    newLabel={`version ${latest.revision}`}
+                    emptyMessage={`The current text is the same as version ${baseNumber}.`}
+                  />
+                </div>
+              </section>
+            ) : mode === "pages" ? null : content ? (
+              <div className="relative">
+              <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
+                {structured ? (
+                  <ContractPaper doc={doc} highlightSection={textTint} />
+                ) : (
+                  <article className="text-[15px] leading-[1.75] text-hv-body">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={md}>
+                      {content}
+                    </ReactMarkdown>
+                  </article>
                 )}
               </div>
-              <div className="p-2 sm:p-4">
-                <DiffView
-                  oldText={base.content}
-                  newText={content}
-                  oldLabel={`version ${baseNumber}`}
-                  newLabel={`version ${latest.revision}`}
-                  emptyMessage={`The current text is the same as version ${baseNumber}.`}
-                />
               </div>
-            </section>
-          ) : mode === "pages" ? null : content ? (
-            <div className="relative">
-            <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
-              {structured ? (
-                <ContractPaper
-                  doc={doc}
-                  highlightSection={textTint}
-                  kicker={contract.companyName || undefined}
-                  logo={contract.companyLogoUrl || undefined}
-                  meta={refId ? `Ref ${refId}` : undefined}
-                  fieldLabel={fieldLabel}
-                />
-              ) : (
-                <article className="text-[15px] leading-[1.75] text-hv-body">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={md}>
-                    {content}
-                  </ReactMarkdown>
-                </article>
-              )}
-            </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-6 sm:py-20">
-              <FileText className="size-7 text-hv-muted" />
-              <p className="mt-3 text-[15px] font-medium text-hv-ink">No document text yet</p>
-              <p className="mt-1 max-w-sm text-sm text-hv-sub">The contract body hasn&apos;t been written.</p>
-            </div>
-          )}
+            ) : (
+              <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-6 sm:py-20">
+                <FileText className="size-7 text-hv-muted" />
+                <p className="mt-3 text-[15px] font-medium text-hv-ink">No document text yet</p>
+                <p className="mt-1 max-w-sm text-sm text-hv-sub">The contract body hasn&apos;t been written.</p>
+              </div>
+            )}
+          </PaperProvider>
         </div>
 
         {/* ---------- SIDE PANEL ---------- */}
@@ -796,8 +759,6 @@ function DocumentPage() {
           onDownload={startDownload}
         />
       )}
-
-      {toast}
     </PageShell>
   );
 }

@@ -6,61 +6,24 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Circle, Clock, GitCompare, Loader2, LogOut, RefreshCw, Send, Undo2, X } from "lucide-react";
 import { getContractHref } from "@/components/dashboard/contractStatus";
-import { Contract, ContractVersionView } from "@/types/contract";
+import { useLoadedContract } from "@/contexts/ContractRecordContext";
+import { useNegotiation } from "@/contexts/NegotiationContext";
 import { btnInk, btnLine, focusRing, tile } from "@/components/contract/ui";
 import { DiffStat } from "@/components/contract/DiffView";
 import { authorName } from "@/components/contract/versionLabels";
 
-interface NegotiationControlsProps {
-  contract: Contract;
-  versions: ContractVersionView[];
-  /** +/- lines of the latest version against the one before it. */
-  latestStat: { additions: number; deletions: number } | null;
-  /** +/- lines of the unsent edits, when there are any. */
-  draftStat: { additions: number; deletions: number } | null;
-  isDirty: boolean;
-  note: string;
-  setNote: (s: string) => void;
-  onReviewChanges: () => void;
-  onPropose: () => void;
-  onAgree: () => void;
-  onCancel: () => void;
-  onReject: () => void;
-  /** Walk away from the deal (optional reason). The contract closes as terminated for both sides. */
-  onTerminate: (reason: string) => void;
-  isSubmitting: boolean;
-  isAgreeing: boolean;
-  isRejecting: boolean;
-  isTerminating: boolean;
-}
-
 const btnGreen = btnInk.replace("bg-hv-brand text-white hover:bg-hv-brand-deep", "bg-hv-green text-white hover:opacity-90");
 const spin = <Loader2 className="size-4 animate-spin" />;
 
-export default function NegotiationControls({
-  contract,
-  versions,
-  latestStat,
-  draftStat,
-  isDirty,
-  note,
-  setNote,
-  onReviewChanges,
-  onPropose,
-  onAgree,
-  onCancel,
-  onReject,
-  onTerminate,
-  isSubmitting,
-  isAgreeing,
-  isRejecting,
-  isTerminating,
-}: NegotiationControlsProps) {
+export default function NegotiationControls() {
+  const contract = useLoadedContract();
+  const { isMyTurn, isDirty, pending, versions, latestStat, draftStat, note, setNote, reviewChanges, propose, agree, reject, discard, exitDeal } =
+    useNegotiation();
+  const busy = pending !== null;
   const isOwner = contract.viewerRole === "owner";
   const [exitOpen, setExitOpen] = useState(false);
   const [exitReason, setExitReason] = useState("");
   const me = isOwner ? "owner" : "partyB";
-  const isMyTurn = contract.currentTurn === me;
   const hasAgreed = isOwner ? contract.ownerAgreed : contract.partyBAgreed;
   const theyAgreed = isOwner ? contract.partyBAgreed : contract.ownerAgreed;
   const other = contract.counterpartyName || "the other party";
@@ -153,7 +116,7 @@ export default function NegotiationControls({
             {!isDirty && latestStat && versions.length > 1 && (
               <button
                 type="button"
-                onClick={onReviewChanges}
+                onClick={reviewChanges}
                 className={`mt-3 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full bg-hv-chip px-4 py-1.5 text-sm text-hv-ink transition-colors hover:bg-hv-line ${focusRing}`}
               >
                 <GitCompare className="size-4 text-hv-sub" />
@@ -178,29 +141,29 @@ export default function NegotiationControls({
             {canApprove && (
               <button
                 type="button"
-                onClick={onAgree}
-                disabled={isAgreeing || isRejecting}
+                onClick={agree}
+                disabled={busy}
                 className={`${btnGreen} h-12 w-full px-6 text-base shadow-sm sm:w-auto`}
               >
-                {isAgreeing ? spin : <Check className="size-5" />}
+                {pending === "agree" ? spin : <Check className="size-5" />}
                 {finalApproval ? "Approve and start contract" : `Approve version ${latest.revision}`}
               </button>
             )}
             {canReject && (
               <button
                 type="button"
-                onClick={onReject}
-                disabled={isRejecting || isAgreeing}
+                onClick={reject}
+                disabled={busy}
                 className={`${btnLine} w-full sm:w-auto`}
                 title={`Undo their changes: the text goes back to version ${prev?.revision} and it's ${other}'s turn again`}
               >
-                {isRejecting ? spin : <X className="size-4" />}
+                {pending === "reject" ? spin : <X className="size-4" />}
                 Reject changes
               </button>
             )}
             {hasAgreed && !isMyTurn && (
-              <button type="button" onClick={onReject} disabled={isRejecting} className={`${btnLine} w-full sm:w-auto`}>
-                {isRejecting ? spin : <Undo2 className="size-4" />}
+              <button type="button" onClick={reject} disabled={busy} className={`${btnLine} w-full sm:w-auto`}>
+                {pending === "reject" ? spin : <Undo2 className="size-4" />}
                 Withdraw approval
               </button>
             )}
@@ -221,7 +184,7 @@ export default function NegotiationControls({
             ) : (
               <span className="text-xs text-hv-sub">payment terms changed</span>
             )}
-            <button type="button" onClick={onReviewChanges} className={`ml-auto text-sm font-medium text-hv-brand hover:underline ${focusRing}`}>
+            <button type="button" onClick={reviewChanges} className={`ml-auto text-sm font-medium text-hv-brand hover:underline ${focusRing}`}>
               Review my edits
             </button>
           </div>
@@ -237,12 +200,12 @@ export default function NegotiationControls({
             />
           </label>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={onCancel} disabled={isSubmitting} className={btnLine}>
+            <button type="button" onClick={discard} disabled={busy} className={btnLine}>
               <Undo2 className="size-4" />
               Discard edits
             </button>
-            <button type="button" onClick={onPropose} disabled={isSubmitting} className={btnInk}>
-              {isSubmitting ? spin : <Send className="size-4" />}
+            <button type="button" onClick={propose} disabled={busy} className={btnInk}>
+              {pending === "propose" ? spin : <Send className="size-4" />}
               Propose changes
             </button>
           </div>
@@ -273,16 +236,16 @@ export default function NegotiationControls({
             />
           </label>
           <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setExitOpen(false)} disabled={isTerminating} className={btnLine}>
+            <button type="button" onClick={() => setExitOpen(false)} disabled={busy} className={btnLine}>
               Stay in the deal
             </button>
             <button
               type="button"
-              onClick={() => onTerminate(exitReason.trim())}
-              disabled={isTerminating}
+              onClick={() => exitDeal(exitReason.trim())}
+              disabled={busy}
               className={`inline-flex h-11 items-center justify-center gap-2 rounded-full bg-hv-red px-5 text-[15px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 ${focusRing}`}
             >
-              {isTerminating ? spin : <LogOut className="size-4" />}
+              {pending === "exit" ? spin : <LogOut className="size-4" />}
               Exit deal
             </button>
           </div>

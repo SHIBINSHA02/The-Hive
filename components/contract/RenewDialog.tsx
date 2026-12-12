@@ -7,11 +7,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
 import { ArrowUpRight, CalendarRange, FilePen, Loader2, RefreshCw, Send, X } from "lucide-react";
 import { getContractHref } from "@/components/dashboard/contractStatus";
-import type { Contract } from "@/types/contract";
+import { useContractActions } from "@/contexts/ContractActionsContext";
+import { useContractRecord, useLoadedContract } from "@/contexts/ContractRecordContext";
+import { useToast } from "@/contexts/ToastContext";
 import { btnInk, btnLine, focusRing } from "./ui";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,18 +24,12 @@ const toInput = (d: Date) => {
   return z.toISOString().slice(0, 10);
 };
 
-export default function RenewDialog({
-  contract,
-  contractId,
-  onClose,
-  onDone,
-}: {
-  contract: Contract;
-  contractId: string;
-  onClose: () => void;
-  /** Called with the NEW contract after a successful renewal. */
-  onDone: (renewal: { id: string; status: string; message: string }) => void;
-}) {
+export default function RenewDialog() {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const { contractId } = useContractRecord();
+  const contract = useLoadedContract();
+  const { closeRenew: onClose } = useContractActions();
   const prevLength = Math.max(new Date(contract.deadline).getTime() - new Date(contract.startDate).getTime(), DAY) || 30 * DAY;
   const today = new Date();
 
@@ -84,7 +81,9 @@ export default function RenewDialog({
       const json = await res.json().catch(() => ({}));
       if (res.status === 409 && json.existing) setExisting(json.existing);
       if (!res.ok) throw new Error(json.error || "Couldn't renew the contract.");
-      onDone({ id: json.id, status: json.contractStatus, message: json.message || "Renewal created." });
+      showToast("success", json.message || "Renewal created.");
+      onClose();
+      router.push(getContractHref(json.id, json.contractStatus));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't renew the contract.");
       setBusy(false);
