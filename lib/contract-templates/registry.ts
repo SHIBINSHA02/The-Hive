@@ -74,10 +74,6 @@ export function getContractTemplate(contractType: string): ContractTemplateModul
   return TEMPLATE_REGISTRY[contractType as ContractType];
 }
 
-export function getAvailableContractTypes(): ContractType[] {
-  return Object.keys(TEMPLATE_REGISTRY) as ContractType[];
-}
-
 export function getAllTemplateConfigs() {
   return Object.entries(TEMPLATE_REGISTRY).map(([key, template]) => ({
     contractType: key as ContractType,
@@ -89,9 +85,4 @@ export function isValidContractType(
   contractType: string
 ): contractType is ContractType {
   return contractType in TEMPLATE_REGISTRY;
-}
-
-export function getStepConfig(contractType: string, stepNumber: number) {
-  const template = getContractTemplate(contractType);
-  return (template as any).templateConfig.steps.find((s: any) => s.step === stepNumber);
 }

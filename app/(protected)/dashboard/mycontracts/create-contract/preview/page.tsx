@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, CheckCircle2, Download, Loader2, Pencil, Save, X } from "lucide-react";
 import { ContractPaper } from "@/components/contract/ContractPaper";
 import { ContractOutline } from "@/components/contract/ContractOutline";
+import { ContractPdfViewer, DEFAULT_EXPORT_OPTIONS, type PdfExportOptions } from "@/components/contract/ContractPdfViewer";
+import DownloadDialog from "@/components/contract/DownloadDialog";
 import { parseContract } from "@/components/contract/parseContract";
 import { LogoUpload, focusRing } from "@/components/contract/ui";
 import { initials } from "@/components/dashboard/contractStatus";
@@ -18,8 +20,6 @@ import { useContract } from "../_context/ContractContext";
 import { builderHref, fieldHref, useStepStatus } from "../_components/useStepStatus";
 
 type Toast = { kind: "success" | "error"; message: string } | null;
-
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function parseDay(s?: string) {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
@@ -38,6 +38,9 @@ export default function ReviewPage() {
 
   const [busy, setBusy] = useState<null | "save" | "pdf">(null);
   const [toast, setToast] = useState<Toast>(null);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [exportOptions, setExportOptions] = useState<PdfExportOptions>(DEFAULT_EXPORT_OPTIONS);
+  const [pageCount, setPageCount] = useState<number | null>(null);
   const [refId, setRefId] = useState("");
 
   useEffect(() => setRefId(Math.random().toString(36).slice(2, 8).toUpperCase()), []);
@@ -68,42 +71,25 @@ export default function ReviewPage() {
     if (href) router.push(href);
   };
 
-  const handleDownloadPDF = async () => {
-    setBusy("pdf");
-    try {
-      const response = await fetch("/api/contract/generate-pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contractType: type, formData, selectedClauses }),
-      });
-      if (!response.ok) throw new Error("Failed to assemble PDF content.");
-      const { fullText, title } = await response.json();
-
-      const element = document.createElement("div");
-      element.innerHTML = `
-        <div style="font-family: 'Times New Roman', serif; padding: 60px; line-height: 1.6; color: black; background: white;">
-          <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 40px; font-size: 24px;">${escapeHtml(title)}</h1>
-          <div style="white-space: pre-wrap; font-size: 14px;">${escapeHtml(fullText)}</div>
-        </div>
-      `;
-      const html2pdf = (await import("html2pdf.js")).default;
-      await html2pdf()
-        .set({
-          margin: 0,
-          filename: `${title.replace(/\s+/g, "_")}_Final.pdf`,
-          image: { type: "jpeg" as const, quality: 0.98 },
-          html2canvas: { scale: 2, letterRendering: true },
-          jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
-        })
-        .from(element)
-        .save();
-      setToast({ kind: "success", message: "PDF downloaded." });
-    } catch (error) {
-      console.error("PDF Error:", error);
-      setToast({ kind: "error", message: "Couldn't make the PDF. Please try again." });
-    } finally {
-      setBusy(null);
+  // Same pages, options and file name as the download on a saved contract's document page.
+  const openDownload = () => {
+    if (!ready) {
+      setToast({ kind: "error", message: "Fill in the required fields first." });
+      return;
     }
+    setPageCount(null);
+    setDownloadOpen(true);
+  };
+  const startDownload = (options: PdfExportOptions) => {
+    setExportOptions(options);
+    setDownloadOpen(false);
+    setBusy("pdf");
+  };
+  const onExportEnd = (ok: boolean) => {
+    setBusy(null);
+    setToast(
+      ok ? { kind: "success", message: "PDF downloaded." } : { kind: "error", message: "Couldn't make the PDF. Please try again." }
+    );
   };
 
   const handleSave = async () => {
@@ -143,6 +129,7 @@ export default function ReviewPage() {
   const days = start && end ? Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1 : null;
   const pages = Math.max(1, Math.round(doc.words / 450));
   const title = formData.AGREEMENT_TITLE?.trim() || template.templateConfig.name;
+  const fileName = title.replace(/[^\w\s-]+/g, "").trim().replace(/\s+/g, "_") || "contract";
 
   return (
     <>
@@ -167,7 +154,7 @@ export default function ReviewPage() {
         <div className="flex w-full gap-2 sm:w-auto">
           <button
             type="button"
-            onClick={handleDownloadPDF}
+            onClick={openDownload}
             disabled={busy !== null}
             className={`${btn} flex-1 bg-hv-chip text-hv-ink hover:bg-hv-line sm:flex-none`}
           >
@@ -331,6 +318,33 @@ export default function ReviewPage() {
           </section>
         </aside>
       </div>
+
+      {/* Off-screen: lays out the A4 pages the PDF is made from. */}
+      {(downloadOpen || busy === "pdf") && (
+        <div aria-hidden="true" inert className="pointer-events-none fixed top-0 h-[40rem] w-[60rem]" style={{ left: -10000 }}>
+          <ContractPdfViewer
+            doc={doc}
+            fieldLabel={fieldLabel}
+            title={title}
+            kicker={formData.PARTY_B_NAME || undefined}
+            logo={formData.COMPANY_LOGO || undefined}
+            footer={[formData.PARTY_A_NAME, formData.PARTY_B_NAME].filter(Boolean).join(" · ") || undefined}
+            fileName={fileName}
+            exporting={busy === "pdf" && pageCount !== null}
+            onExportEnd={onExportEnd}
+            onPageCount={setPageCount}
+            exportOptions={exportOptions}
+          />
+        </div>
+      )}
+      {downloadOpen && (
+        <DownloadDialog
+          pageCount={pageCount}
+          canSign
+          onClose={() => setDownloadOpen(false)}
+          onDownload={startDownload}
+        />
+      )}
 
       {toast && (
         <div

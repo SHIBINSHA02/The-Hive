@@ -30,7 +30,6 @@ export async function POST(
     }
 
     // Only allow locking if in appropriate state
-    const currentStatus = authResult.contract;
     const contractDoc = await Contract.findById(authResult.contract._id);
     
     if (!contractDoc) {

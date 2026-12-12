@@ -7,14 +7,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, Loader2, RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { Contract } from "@/types/contract";
-import { getContractHref, formatDate, initials, escapeHtml } from "./contractStatus";
+import { getContractHref, formatDate, initials } from "./contractStatus";
 
 interface ContractCardProps {
   contract: Contract;
   variant?: "grid" | "row";
-  onDownloadError?: (message: string) => void;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -45,9 +44,7 @@ function Avatar({ src, name, size }: { src?: string; name?: string; size: "sm" |
   );
 }
 
-const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractCardProps) => {
-  const [isDownloading, setIsDownloading] = useState(false);
-
+const ContractCard = ({ contract, variant = "grid" }: ContractCardProps) => {
   const href = getContractHref(contract._id, contract.contractStatus);
   const progress = clampProgress(contract.progress);
   const start = formatDate(contract.startDate);
@@ -67,54 +64,16 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
     contract.counterpartyName && !sameName(contract.counterpartyName, contract.companyName) ? contract.counterpartyName : null;
   const company = contract.companyName || "Unknown company";
 
-  const handleDownload = async () => {
-    if (isDownloading) return;
-    setIsDownloading(true);
-    try {
-      const response = await fetch(`/api/contract/generate-pdf?contractId=${encodeURIComponent(contract._id)}`);
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Failed to fetch contract data");
-
-      const docTitle: string = data.title || title;
-      const fullText: string = data.fullText || "";
-
-      // Contract text is escaped: it is user-supplied and must not be parsed as HTML.
-      const element = document.createElement("div");
-      element.innerHTML = `
-        <div style="font-family: 'Times New Roman', serif; padding: 50px; line-height: 1.6; color: black; background: white;">
-          <h1 style="text-align: center; text-transform: uppercase; margin-bottom: 30px;">${escapeHtml(docTitle)}</h1>
-          <div style="white-space: pre-wrap;">${escapeHtml(fullText)}</div>
-        </div>
-      `;
-
-      const opt = {
-        margin: 0.75,
-        filename: `${docTitle.replace(/[^\w-]+/g, "_")}.pdf`,
-        html2canvas: { scale: 2 },
-        jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
-      };
-
-      const html2pdf = (await import("html2pdf.js")).default;
-      await html2pdf().set(opt).from(element).save();
-    } catch (error) {
-      console.error("Download error:", error);
-      onDownloadError?.(`Couldn't download "${title}". Please try again.`);
-    } finally {
-      setIsDownloading(false);
-    }
-  };
-
+  // Downloads happen on the document page, so every PDF of a contract is the same laid-out document.
   const downloadButton = (
-    <button
-      type="button"
-      onClick={handleDownload}
-      disabled={isDownloading}
+    <Link
+      href={`${href}/document?download=1`}
       aria-label={`Download ${title} as PDF`}
       title="Download PDF"
-      className="relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-hv-sub transition-colors hover:bg-hv-chip hover:text-hv-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand disabled:cursor-wait"
+      className="relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-hv-sub transition-colors hover:bg-hv-chip hover:text-hv-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hv-brand"
     >
-      {isDownloading ? <Loader2 className="size-[18px] animate-spin" /> : <Download className="size-[18px]" />}
-    </button>
+      <Download className="size-[18px]" />
+    </Link>
   );
 
   const bar = (

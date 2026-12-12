@@ -168,6 +168,19 @@ function DocumentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsEdit, myTurn, contract?.contractId]);
 
+  // .../document?download=1 (the download button on My contracts) opens the download dialog once the
+  // contract is here. The flag is then dropped from the URL, so a reload or Back doesn't open it again.
+  const wantsDownload = useSearchParams().get("download") === "1";
+  const contractLoaded = !!contract;
+  useEffect(() => {
+    if (!wantsDownload || !contractLoaded) return;
+    setDownloadOpen(true);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("download");
+    const qs = params.toString();
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  }, [wantsDownload, contractLoaded, pathname]);
+
   // Warn before leaving with unsent changes.
   useEffect(() => {
     if (!dirty) return;

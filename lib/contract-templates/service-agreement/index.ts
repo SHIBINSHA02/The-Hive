@@ -128,5 +128,3 @@ export const templateConfig = {
     },
   ],
 } as const;
-
-export type TemplateConfig = typeof templateConfig;

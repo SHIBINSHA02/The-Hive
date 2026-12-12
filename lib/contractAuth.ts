@@ -6,8 +6,6 @@ import Contract from "@/db/models/Contract";
 import ClientProfile from "@/db/models/ClientProfile";
 import ContractProfile from "@/db/models/ContractProfile";
 
-export type ContractWithPopulated = Awaited<ReturnType<typeof getContractAndRole>>;
-
 export async function getContractAndRole(contractId: string, clerkId: string) {
   await connectDB();
 
@@ -22,8 +20,6 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
     // Use a Set to unique-ify and spread back to array
     userEmails = Array.from(new Set([...userEmails, ...clerkEmails]));
   }
-
-  const userEmail = userEmails[0] || null; // For backward compatibility in logs if needed
 
   const clientProfile = user ? await ClientProfile.findOne({ user: user._id }) : null;
   const contractorProfile = user ? await ContractProfile.findOne({ user: user._id }) : null;

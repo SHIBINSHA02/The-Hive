@@ -1,5 +1,4 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
-import { customAIClient } from "@/lib/customAIClient";
 import { getGeminiEmbedding } from "@/lib/gemini";
 
 

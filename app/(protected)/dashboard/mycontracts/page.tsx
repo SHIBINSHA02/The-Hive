@@ -405,7 +405,6 @@ function MyContracts() {
                         >
                           <ContractCard
                             contract={contract}
-                            onDownloadError={(message) => setToast({ kind: "error", message })}
                           />
                         </div>
                       ))}
@@ -417,7 +416,6 @@ function MyContracts() {
                           key={contract._id}
                           contract={contract}
                           variant="row"
-                          onDownloadError={(message) => setToast({ kind: "error", message })}
                         />
                       ))}
                     </div>

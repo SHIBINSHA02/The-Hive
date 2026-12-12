@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
 import ContractConversation from "@/db/models/Conversation";
 import { getContractAndRole } from "@/lib/contractAuth";
