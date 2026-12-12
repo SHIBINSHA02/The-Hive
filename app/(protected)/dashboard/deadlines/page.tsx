@@ -10,6 +10,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import { AlertTriangle, ArrowUpRight, CalendarCheck2, CreditCard, Flag, Mail, RefreshCw, Search, X } from "lucide-react";
+import { formatCurrency } from "@/lib/currency";
 import { PageShell, StickySide, btnLine, chip, focusRing, pageTitle, tile } from "@/components/contract/ui";
 import { formatDate, initials } from "@/components/dashboard/contractStatus";
 
@@ -159,13 +160,7 @@ function Deadlines() {
   );
 
   const t = data?.totals;
-  const money = (n: number) => {
-    try {
-      return new Intl.NumberFormat(data?.locale, { style: "currency", currency: data?.currency || "INR", maximumFractionDigits: 0 }).format(n);
-    } catch {
-      return String(Math.round(n));
-    }
-  };
+  const money = (n: number) => formatCurrency(n, data?.currency || "INR", 0, data?.locale);
   const next = data?.items.find((i) => i.days >= 0);
 
   return (

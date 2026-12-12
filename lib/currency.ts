@@ -17,34 +17,57 @@ export const SUPPORTED_CURRENCIES = [
 ];
 
 /**
+ * Intl has no symbol for the Singapore dollar in most locales and prints "SGD 1,200"; show "S$1,200" instead,
+ * in line with "US$", "CA$" and "A$". A code placed after the number ("1.200 SGD") keeps its space.
+ */
+function formatWithSymbol(format: Intl.NumberFormat, amount: number): string {
+  const parts = format.formatToParts(amount);
+  return parts
+    .filter((p, i) => !(p.type === "literal" && !p.value.trim() && parts[i - 1]?.value === "SGD"))
+    .map((p) => (p.type === "currency" && p.value === "SGD" ? "S$" : p.value))
+    .join("");
+}
+
+/**
  * Safe wrapper for Intl.NumberFormat to prevent RangeError crashes.
+ * Whole-unit formatting (0 digits) still shows decimals for amounts under 1, so a small balance never reads as zero.
+ * A malformed currency code is shown as written next to the number, never relabelled as dollars.
  */
 export function formatCurrency(
-  amount: number, 
-  currencyCode: string = "USD", 
+  amount: number,
+  currencyCode: string = "USD",
   maximumFractionDigits: number = 2,
   locale: string = "en-US"
 ) {
   const code = currencyCode?.toUpperCase().trim() || "USD";
-  
+  const value = Number.isFinite(amount) ? amount : 0;
+  const digits = value !== 0 && Math.abs(value) < 1 ? Math.max(maximumFractionDigits, 2) : maximumFractionDigits;
+
   try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: code,
-      maximumFractionDigits
-    }).format(amount);
-  } catch (error) {
-    console.warn(`Invalid currency code detected: "${currencyCode}". Falling back to USD.`);
-    try {
-      return new Intl.NumberFormat(locale, {
-        style: 'currency',
-        currency: 'USD',
-        maximumFractionDigits
-      }).format(amount);
-    } catch (fallbackError) {
-      // absolute fallback if USD also fails (unlikely)
-      return `$${amount.toFixed(maximumFractionDigits)}`;
-    }
+    return formatWithSymbol(
+      new Intl.NumberFormat(locale, { style: "currency", currency: code, maximumFractionDigits: digits }),
+      value,
+    );
+  } catch {
+    console.warn(`Invalid currency code or locale: "${currencyCode}", "${locale}".`);
+    return `${code} ${value.toLocaleString("en-US", { maximumFractionDigits: digits })}`;
+  }
+}
+
+/** Amounts from 10 million (1 crore) up are shortened for tight spaces: "₹12.45Cr", "$124.5M". Smaller ones are shown in full. */
+export function formatCurrencyShort(amount: number, currencyCode: string, locale: string) {
+  if (Math.abs(amount) < 10_000_000) return formatCurrency(amount, currencyCode, 0, locale);
+  try {
+    const compact = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: currencyCode,
+      notation: "compact",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    });
+    return formatWithSymbol(compact, amount);
+  } catch {
+    return formatCurrency(amount, currencyCode, 0, locale);
   }
 }
 

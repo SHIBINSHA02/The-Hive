@@ -32,11 +32,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       />
 
       {/* Main Content Area */}
-      {/* On phones, main stops above the bottom nav (its margin), so pages that bleed to main's bottom edge
-          and their last content are never hidden behind it. pt-16 clears the fixed mobile top bar (h-16). */}
+      {/* On phones, main runs behind the bottom nav (which hides on scroll down); the extra bottom padding
+          (nav height + the usual 1.5rem) keeps the last content clear of it. pt-16 clears the fixed mobile top bar (h-16). */}
       <main
         id="app-main"
-        className={`${hideBottomNav ? "" : "mb-[calc(4rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-16 md:mb-0 md:p-8`}
+        className={`${hideBottomNav ? "" : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"} min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-100 p-6 pt-16 md:p-8`}
       >
         <PreferencesProvider>{children}</PreferencesProvider>
       </main>

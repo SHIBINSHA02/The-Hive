@@ -11,6 +11,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import Financial from "@/db/models/Finance";
 import { getUserContracts } from "@/lib/userContracts";
 import { getMoneyContext } from "@/lib/preferences";
+import { formatCurrencyShort } from "@/lib/currency";
 import { STAGES, getStage, getStatusLabel, getContractHref, formatDate } from "@/components/dashboard/contractStatus";
 
 const DAY = 86_400_000;
@@ -82,6 +83,7 @@ export async function GET() {
     const attention: AttentionItem[] = [];
     const upcoming: UpcomingItem[] = [];
     const money = new Map<string, { total: number; paid: number; contracts: number }>();
+    let converted = false; // true once any total includes an amount converted from another currency
 
     for (const c of contracts) {
       const href = getContractHref(c._id, c.contractStatus);
@@ -135,6 +137,7 @@ export async function GET() {
         m.total += inBucket(finance.totalAmount || 0);
         m.paid += inBucket(finance.paidAmount || 0);
         m.contracts += 1;
+        if (bucket !== currency) converted = true;
         money.set(bucket, m);
       }
 
@@ -143,7 +146,8 @@ export async function GET() {
           if (ms.isPaid || !ms.dueDate) return;
           const days = dayDiff(ms.dueDate, today);
           const due = new Date(ms.dueDate).toISOString();
-          const amount = fx.format(ms.amount || 0, currency);
+          // What is actually owed is in the contract's currency, so show it next to the converted amount.
+          const amount = fx.formatWithOriginal(ms.amount || 0, currency);
           if (days < 0) {
             add(`payment-${i}`, `Payment overdue, ${amount}`, 1, due);
           } else if (days <= 30) {
@@ -194,7 +198,8 @@ export async function GET() {
       recent,
       attention,
       upcoming: upcoming.slice(0, 5),
-      ratesDate: fx.rates?.date ?? null,
+      // Only set when a total was converted, so the page can say which day's rates it used.
+      ratesDate: converted ? (fx.rates?.date ?? null) : null,
       money: [...money.entries()]
         .sort((a, b) => b[1].contracts - a[1].contracts)
         .map(([currency, m]) => ({
@@ -203,6 +208,7 @@ export async function GET() {
           total: fx.format(m.total, currency),
           paid: fx.format(m.paid, currency),
           outstanding: fx.format(Math.max(m.total - m.paid, 0), currency),
+          outstandingShort: formatCurrencyShort(Math.max(m.total - m.paid, 0), currency, fx.prefs.locale),
           paidPercent: m.total > 0 ? Math.min(100, Math.round((m.paid / m.total) * 100)) : 0,
         })),
     });
