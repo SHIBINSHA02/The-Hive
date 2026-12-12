@@ -82,7 +82,7 @@ export default function OverviewPage() {
       className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)]`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className="mx-auto w-full max-w-[100rem] space-y-3 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <div className="mx-auto w-full max-w-[100rem] space-y-3 px-3 py-4 sm:px-6 sm:py-6 lg:px-10 lg:py-10">
         {/* Header: placeholder until the overview has loaded, then it appears together with the rest. */}
         {loading ? (
           <HeroSkeleton />
@@ -100,7 +100,7 @@ export default function OverviewPage() {
         {loading ? (
           <Skeleton />
         ) : error || !data ? (
-          <section className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-6 py-14 text-center">
+          <section className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-6 sm:py-14">
             <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
               <AlertTriangle className="size-6 text-hv-red" />
             </div>
@@ -113,7 +113,7 @@ export default function OverviewPage() {
         ) : (
           <div className="space-y-3">
             {/* ---------- NEEDS YOU (full width) ---------- */}
-            <section aria-labelledby="needs-you" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
+            <section aria-labelledby="needs-you" className="rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6">
               <h2 id="needs-you" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                 Needs you
               </h2>
@@ -155,7 +155,7 @@ export default function OverviewPage() {
 
             {/* ---------- COMING UP + MONEY (equal halves) ---------- */}
             <div className={`grid gap-3 ${mainMoney ? "md:grid-cols-2" : ""}`}>
-              <section aria-labelledby="coming-up" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
+              <section aria-labelledby="coming-up" className="rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6">
                 <h2 id="coming-up" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                   Coming up
                 </h2>
@@ -182,7 +182,7 @@ export default function OverviewPage() {
               </section>
 
               {mainMoney && (
-                <section aria-labelledby="money" className="flex flex-col rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
+                <section aria-labelledby="money" className="flex flex-col rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6">
                   <h2 id="money" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                     Money
                   </h2>
@@ -219,7 +219,7 @@ export default function OverviewPage() {
 
             {/* ---------- CONTRACTS BY STAGE (full width) ---------- */}
             {data.stages.length > 0 && (
-              <section aria-labelledby="by-stage" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
+              <section aria-labelledby="by-stage" className="rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6">
                 <div className="flex items-baseline justify-between gap-4">
                   <h2 id="by-stage" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                     Your contracts
@@ -247,7 +247,7 @@ export default function OverviewPage() {
             {/* ---------- RECENTLY UPDATED + SHORTCUTS (equal halves) ---------- */}
             <div className={`grid gap-3 ${data.recent.length > 0 ? "md:grid-cols-2" : ""}`}>
               {data.recent.length > 0 && (
-                <section aria-labelledby="recent" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
+                <section aria-labelledby="recent" className="rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6">
                   <h2 id="recent" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                     Recently updated
                   </h2>
@@ -275,7 +275,7 @@ export default function OverviewPage() {
                 </section>
               )}
 
-              <section aria-labelledby="shortcuts" className="rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8">
+              <section aria-labelledby="shortcuts" className="rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6">
                 <h2 id="shortcuts" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                   Shortcuts
                 </h2>
@@ -322,7 +322,7 @@ function TileLink({ href, children }: { href: string; children: React.ReactNode 
 }
 
 function Skeleton() {
-  const tile = "animate-pulse rounded-[1.75rem] bg-hv-card px-6 py-6 sm:px-8";
+  const tile = "animate-pulse rounded-[1.75rem] bg-hv-card p-4 sm:px-8 sm:py-6";
   const line = "rounded-full bg-hv-chip";
   return (
     <div className="space-y-3" aria-busy="true" aria-label="Loading overview">
@@ -381,7 +381,7 @@ function Hero({
   ].filter(Boolean) as { value: string; label: string; href: string }[];
 
   return (
-    <header className="hv-fade rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+    <header className="hv-fade rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           {today && <p className="text-[15px] text-hv-sub">{today}</p>}
@@ -431,7 +431,7 @@ function Hero({
 
 function HeroSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="animate-pulse rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+    <div aria-busy="true" aria-label="Loading" className="animate-pulse rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-3">
           <div className="h-4 w-40 rounded-full bg-hv-chip" />

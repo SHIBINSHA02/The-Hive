@@ -294,7 +294,7 @@ function ContractDetailsViewInner({
     return (
       <PageShell>
         {backLink}
-        <div className={`${tile} flex flex-col items-center py-16 text-center`}>
+        <div className={`${tile} flex flex-col items-center py-10 sm:py-16 text-center`}>
           <div className={`grid size-14 place-items-center rounded-full ${error ? "bg-hv-red-soft" : "bg-hv-chip"}`}>
             {error ? <ShieldAlert className="size-6 text-hv-red" /> : <FileText className="size-6 text-hv-sub" />}
           </div>
@@ -401,7 +401,7 @@ function ContractDetailsViewInner({
     onFinanceChange?.({ ...(activeFinance as Financial), milestones });
 
   const emptyState = (Icon: typeof FileText, title: string, body: string) => (
-    <div className="flex flex-col items-center rounded-2xl bg-hv-chip px-6 py-14 text-center">
+    <div className="flex flex-col items-center rounded-2xl bg-hv-chip px-4 py-10 text-center sm:px-6 sm:py-14">
       <Icon className="size-7 text-hv-muted" />
       <p className="mt-3 text-[15px] font-medium text-hv-ink">{title}</p>
       <p className="mt-1 max-w-sm text-sm text-hv-sub">{body}</p>
@@ -583,7 +583,7 @@ function ContractDetailsViewInner({
   );
 
   const closeOutTab = canClose ? (
-    <section className="p-5 sm:p-6">
+    <section className="p-4 sm:p-6">
       <h2 className={heading}>Close out</h2>
       <p className="mt-1 text-sm text-hv-sub">Finish every payment, then both of you confirm the work is done.</p>
 
@@ -845,7 +845,7 @@ function ContractDetailsViewInner({
 
   /* ---------------------------------- Tabs --------------------------------- */
   const overviewTab = (
-    <section className="grid gap-8 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-1">
+    <section className="grid gap-8 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-1">
       <div className="min-w-0">
       <h2 className={heading}>Summary</h2>
       <p className="mt-3 max-w-4xl whitespace-pre-line text-[15px] leading-relaxed text-hv-body">{data.summary || "No summary yet."}</p>
@@ -883,7 +883,7 @@ function ContractDetailsViewInner({
   );
 
   const paymentsEditor = (
-    <section className="p-5 sm:p-6">
+    <section className="p-4 sm:p-6">
       <h2 className={heading}>Payment terms</h2>
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="block">
@@ -1025,9 +1025,9 @@ function ContractDetailsViewInner({
     );
 
   const paymentsView = activeFinance ? (
-    <div className="space-y-8 p-5 sm:p-6">
+    <div className="space-y-6 p-4 sm:space-y-8 sm:p-6">
       {/* Summary: one card, so long or converted amounts have the full width */}
-      <section aria-label="Payment summary" className="rounded-2xl bg-hv-chip p-5 sm:p-6">
+      <section aria-label="Payment summary" className="rounded-2xl bg-hv-chip p-4 sm:p-6">
         <p className={label}>Contract value</p>
         <p className="mt-1 break-words text-[clamp(1.75rem,4vw,2.5rem)] font-normal leading-[1.1] tracking-[-0.045em] tabular-nums text-hv-ink">
           <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={cents(activeFinance.totalAmount)} stacked />
@@ -1132,12 +1132,12 @@ function ContractDetailsViewInner({
       </section>
     </div>
   ) : (
-    <section className="p-5 sm:p-6">{emptyState(CreditCard, "No payment terms yet", "Totals and milestones will appear here once they are set.")}</section>
+    <section className="p-4 sm:p-6">{emptyState(CreditCard, "No payment terms yet", "Totals and milestones will appear here once they are set.")}</section>
   );
 
   // Only the negotiation editor has a Document tab (to edit the text); otherwise the document has its own page.
   const documentTab = (
-    <section className="flex flex-col p-5 sm:p-6">
+    <section className="flex flex-col p-4 sm:p-6">
       <h2 className={heading}>Edit document</h2>
       <textarea
         value={editContent}
@@ -1149,7 +1149,7 @@ function ContractDetailsViewInner({
   );
 
   const clausesTab = (
-    <section className="p-5 sm:p-6">
+    <section className="p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className={heading}>Clauses</h2>
         {structuredDoc && <p className="text-sm text-hv-sub">Open any clause to read it in the document.</p>}
@@ -1218,7 +1218,7 @@ function ContractDetailsViewInner({
   const rail = (
     <StickySide className="hidden flex-col gap-4 xl:sticky xl:flex">
       {/* At a glance: value, payments by phase, dates */}
-      <section aria-label="At a glance" className="rounded-[1.75rem] bg-hv-ink p-6 text-white">
+      <section aria-label="At a glance" className="rounded-[1.75rem] bg-hv-ink p-4 sm:p-6 text-white">
         <p className="text-sm text-white/60">Contract value</p>
         <p className="mt-1 break-words text-[2rem] font-normal leading-tight tracking-[-0.045em] tabular-nums">
           {activeFinance ? <Money amount={activeFinance.totalAmount || 0} currency={activeFinance.currency} digits={0} stacked /> : "Not set"}

@@ -237,7 +237,7 @@ export default function RiskDetectView() {
       <div className={`grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[minmax(0,1fr)] ${fillMin}`}>
         {/* Results: one panel, scrolls inside on xl */}
         <section className="flex flex-col rounded-[1.75rem] bg-hv-card xl:min-h-0 xl:overflow-y-auto">
-          <div className="flex items-center justify-between gap-3 px-6 pt-6">
+          <div className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
             <h2 className="text-lg font-medium tracking-[-0.02em] text-hv-ink">Results</h2>
             {result && (
               <button
@@ -263,7 +263,7 @@ export default function RiskDetectView() {
                       type="button"
                       onClick={() => toggle(key)}
                       aria-expanded={isOpen}
-                      className={`flex w-full items-center justify-between gap-3 px-6 py-5 text-left transition-colors hover:bg-hv-paper ${focusRing}`}
+                      className={`flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-6 sm:py-5 transition-colors hover:bg-hv-paper ${focusRing}`}
                     >
                       <span className="text-[15px] font-medium text-hv-ink">
                         {title}
@@ -272,7 +272,7 @@ export default function RiskDetectView() {
                       <ChevronDown className={`size-4 text-hv-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
                     </button>
                     {isOpen && (
-                      <div className="px-6 pb-6">
+                      <div className="px-4 pb-4 sm:px-6 sm:pb-6">
                         <SectionBody content={content} />
                       </div>
                     )}
@@ -281,7 +281,7 @@ export default function RiskDetectView() {
               })}
             </div>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center sm:px-6 sm:py-16">
               {isAnalyzing ? (
                 <Loader2 className="size-7 animate-spin text-hv-muted" />
               ) : (

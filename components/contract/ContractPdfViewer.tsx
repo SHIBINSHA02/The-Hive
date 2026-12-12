@@ -442,7 +442,7 @@ export function ContractPdfViewer({
           )}
 
           {/* ---------- pages ---------- */}
-          <div ref={canvasRef} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-auto px-3 py-6 sm:px-6 [scrollbar-color:rgba(255,255,255,0.25)_transparent]">
+          <div ref={canvasRef} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-auto px-2 py-3 sm:px-6 sm:py-6 [scrollbar-color:rgba(255,255,255,0.25)_transparent]">
             {total === 0 ? (
               <div className="grid h-full place-items-center text-sm text-white/60">
                 <Loader2 className="size-5 animate-spin" />

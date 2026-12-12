@@ -58,7 +58,7 @@ export default function RequestCard({ contract, isOutbox, onWithdraw }: RequestC
     : `From ${company}`;
 
   return (
-    <div className="group relative flex h-full flex-col gap-5 rounded-[1.75rem] bg-hv-card p-6 transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <div className="group relative flex h-full flex-col gap-5 rounded-[1.75rem] bg-hv-card p-4 sm:p-6 transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
       <div className="flex items-start gap-3">
         <Avatar src={contract.companyLogoUrl} name={company} />
         <div className="min-w-0 flex-1 pt-0.5">

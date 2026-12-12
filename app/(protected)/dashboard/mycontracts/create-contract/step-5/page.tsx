@@ -85,7 +85,7 @@ export default function StepFivePage() {
         <FormField fieldKey="PARTY_B_SIGNATORY_TITLE" />
       </FieldGroup>
 
-      <section className="rounded-3xl border border-hv-line p-5 sm:p-6">
+      <section className="rounded-3xl border border-hv-line p-3.5 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <h3 className="text-lg font-medium tracking-[-0.03em] text-hv-ink">Protections</h3>
           <Tag tone={onCount ? "brand" : "grey"}>

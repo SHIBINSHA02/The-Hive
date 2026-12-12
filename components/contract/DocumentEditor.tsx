@@ -228,7 +228,7 @@ export default function DocumentEditor({
 
       {/* The document */}
       <div className="rounded-2xl bg-hv-chip p-2 sm:p-6">
-        <article className="@container mx-auto max-w-[52rem] rounded-[1.25rem] bg-white px-5 pb-10 pt-8 text-[15px] leading-[1.75] text-hv-body shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] [overflow-wrap:anywhere] sm:px-12 sm:py-14">
+        <article className="@container mx-auto max-w-[52rem] rounded-[1.25rem] bg-white px-4 py-6 text-[15px] leading-[1.75] text-hv-body shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] [overflow-wrap:anywhere] sm:px-12 sm:py-14">
           {hasTitle ? null : <PaperPiece item={{ kind: "masthead" }} masthead={masthead} anchors={false} />}
 
           {display.length === 0 && (

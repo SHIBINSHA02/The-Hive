@@ -47,10 +47,10 @@ export default function SettingsPage() {
 
   return (
     <div
-      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10`}
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-3 py-4 sm:px-6 sm:py-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className="mx-auto w-full max-w-[100rem] space-y-8">
+      <div className="mx-auto w-full max-w-[100rem] space-y-5 sm:space-y-8">
         <h1 className="text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink">
           Settings <span className="text-hv-muted">for how The Hive looks to you.</span>
         </h1>
@@ -58,7 +58,7 @@ export default function SettingsPage() {
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <div className="flex flex-col gap-3">
           {/* ---------- PROFILE ---------- */}
-          <section aria-labelledby="profile" className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+          <section aria-labelledby="profile" className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
             <h2 id="profile" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
               Profile
             </h2>
@@ -92,7 +92,7 @@ export default function SettingsPage() {
 
           <div className="flex flex-col gap-3">
             {/* ---------- CURRENCY ---------- */}
-            <section aria-labelledby="currency" className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+            <section aria-labelledby="currency" className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
               <h2 id="currency" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                 Display currency
               </h2>
@@ -143,7 +143,7 @@ export default function SettingsPage() {
             </section>
 
             {/* ---------- NUMBER & DATE FORMAT ---------- */}
-            <section aria-labelledby="format" className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+            <section aria-labelledby="format" className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
               <h2 id="format" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
                 Number &amp; date format
               </h2>
@@ -303,7 +303,7 @@ function RatesTile({
 }) {
   const others = SUPPORTED_CURRENCIES.filter((c) => c.code !== currency);
   return (
-    <section aria-labelledby="rates" className="flex flex-1 flex-col rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+    <section aria-labelledby="rates" className="flex flex-1 flex-col rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
       <div className="-mx-2 rounded-2xl bg-hv-chip/60 px-2 py-3">
         <FlowIllustration currency={currency} />
       </div>
@@ -366,7 +366,7 @@ function PreviewTile({ currency, locale, rates }: { currency: string; locale: st
   const pct = Math.round((SAMPLE.paid / SAMPLE.total) * 100);
 
   return (
-    <section aria-labelledby="preview" className="flex flex-1 flex-col rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+    <section aria-labelledby="preview" className="flex flex-1 flex-col rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
       <h2 id="preview" className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
         Preview <span className="font-normal text-hv-muted">of a contract with your settings</span>
       </h2>
@@ -374,7 +374,7 @@ function PreviewTile({ currency, locale, rates }: { currency: string; locale: st
 
       <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         {/* card, styled like the ones in My contracts */}
-        <div className="rounded-2xl bg-hv-chip p-5">
+        <div className="rounded-2xl bg-hv-chip p-4 sm:p-5">
           <div className="flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-sm font-semibold text-hv-sub">NS</span>
             <span className="min-w-0">
@@ -404,7 +404,7 @@ function PreviewTile({ currency, locale, rates }: { currency: string; locale: st
         </div>
 
         {/* payment schedule */}
-        <div className="rounded-2xl bg-hv-chip p-5">
+        <div className="rounded-2xl bg-hv-chip p-4 sm:p-5">
           <p className="text-[15px] font-medium text-hv-ink">Payment schedule</p>
           <ol className="mt-3">
             {SAMPLE.milestones.map((m, i) => (

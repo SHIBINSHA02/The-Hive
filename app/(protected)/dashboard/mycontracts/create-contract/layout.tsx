@@ -27,7 +27,7 @@ export default function CreateContractLayout({ children }: { children: React.Rea
   if (!type || !isValidContractType(type)) {
     return (
       <PageShell>
-        <div className="mx-auto mt-10 max-w-lg rounded-[1.75rem] bg-hv-card p-8 text-center">
+        <div className="mx-auto mt-10 max-w-lg rounded-[1.75rem] bg-hv-card p-4 sm:p-8 text-center">
           <h1 className="text-2xl font-medium tracking-[-0.03em] text-hv-ink">Pick a template first</h1>
           <p className="mt-2 text-[15px] text-hv-sub">This link doesn&apos;t say which kind of contract to create.</p>
           <Link href="/dashboard/mycontracts/create-contract" className={`${btnInk} mt-6`}>
@@ -82,7 +82,7 @@ function Builder({ children }: { children: React.ReactNode }) {
         // Side by side only from xl: below that (sidebar + two columns) each half is too narrow to read,
         // so the form gets the full width and the preview opens from the floating button instead.
         <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          <div className="min-w-0 rounded-[1.75rem] bg-hv-card p-5 sm:p-8">{children}</div>
+          <div className="min-w-0 rounded-[1.75rem] bg-hv-card p-3 sm:p-8">{children}</div>
           <aside className="sticky top-6 hidden h-[calc(100dvh-3rem)] min-w-0 xl:block">
             <LivePreview />
           </aside>
@@ -155,7 +155,7 @@ function StartOver() {
       <button
         type="button"
         onClick={() => setConfirming(true)}
-        className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-hv-sub transition-colors hover:bg-hv-card hover:text-hv-ink ${focusRing}`}
+        className={`-ml-4 inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-hv-sub sm:ml-0 transition-colors hover:bg-hv-card hover:text-hv-ink ${focusRing}`}
       >
         <RotateCcw className="size-4" /> Start over
       </button>

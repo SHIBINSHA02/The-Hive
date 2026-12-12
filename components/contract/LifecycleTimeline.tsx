@@ -65,7 +65,7 @@ export default function LifecycleTimeline({ contract, className = "" }: { contra
   const hidden = steps.length - shown.length;
 
   return (
-    <section className={`rounded-[1.75rem] bg-hv-card p-6 ${className}`}>
+    <section className={`rounded-[1.75rem] bg-hv-card p-4 sm:p-6 ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-medium tracking-[-0.02em] text-hv-ink">History</h2>
         <span className="text-sm text-hv-sub">{getStatusLabel(contract.contractStatus)}</span>

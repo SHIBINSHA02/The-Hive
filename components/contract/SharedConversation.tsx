@@ -213,7 +213,7 @@ export default function ContractConversationPage() {
     return (
       <PageShell>
         {backLink}
-        <div className="rounded-[1.75rem] bg-hv-card p-6 text-[15px] text-hv-red">{error}</div>
+        <div className="rounded-[1.75rem] bg-hv-card p-4 sm:p-6 text-[15px] text-hv-red">{error}</div>
       </PageShell>
     );
 
@@ -306,10 +306,10 @@ export default function ContractConversationPage() {
         <section className="flex min-h-0 min-w-0 flex-col">
           {selectedThread ? (
             <>
-              <div className="border-b border-hv-line px-6 py-5">
+              <div className="border-b border-hv-line px-4 py-4 sm:px-6 sm:py-5">
                 <h2 className="break-words text-lg font-medium tracking-[-0.02em] text-hv-ink">{selectedThread.subject}</h2>
               </div>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
                 {selectedThread.messages?.length ? (
                   selectedThread.messages.map((msg, idx) => {
                     const system = msg.senderRole === "system";
@@ -351,7 +351,7 @@ export default function ContractConversationPage() {
                   <p className="text-sm text-hv-sub">No messages yet. Write the first one below.</p>
                 )}
               </div>
-              <form onSubmit={handleSendMessage} className="flex items-center gap-2 border-t border-hv-line p-4">
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2 border-t border-hv-line p-3 sm:p-4">
                 <input
                   type="text"
                   value={replyMessage}

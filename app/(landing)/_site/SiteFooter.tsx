@@ -24,9 +24,9 @@ const cols = [
 
 export default function SiteFooter() {
   return (
-    <footer id="contact" className="overflow-hidden pt-24 lg:pt-32">
+    <footer id="contact" className="overflow-hidden pt-16 sm:pt-24 lg:pt-32">
       <div className="hv-container">
-        <div className="grid gap-14 md:grid-cols-[1.5fr_1fr_1fr]">
+        <div className="grid gap-10 sm:gap-14 md:grid-cols-[1.5fr_1fr_1fr]">
           <div>
             <p className="hv-label">Contact</p>
             <a
@@ -57,7 +57,7 @@ export default function SiteFooter() {
 
         <p
           aria-hidden="true"
-          className="mt-24 select-none whitespace-nowrap text-[clamp(4rem,19.5vw,18rem)] font-bold leading-[0.8] tracking-[-0.07em] text-hv-ink"
+          className="mt-14 select-none sm:mt-24 whitespace-nowrap text-[clamp(4rem,19.5vw,18rem)] font-bold leading-[0.8] tracking-[-0.07em] text-hv-ink"
         >
           The Hive<span className="text-hv-brand">.</span>
         </p>

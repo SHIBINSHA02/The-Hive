@@ -43,7 +43,7 @@ const TOKENS = /(\[MISSING:[^\]]*\])|^([A-Z][A-Z0-9 ()&,'’\-/]{2,80})$/gm;
  * (font, size, line height, padding, wrapping), or the highlights drift away from the text.
  */
 const editorText =
-  "font-sans text-[15px] leading-[1.75] px-5 py-5 sm:px-8 sm:py-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [tab-size:4]";
+  "font-sans text-[15px] leading-[1.75] px-4 py-4 sm:px-8 sm:py-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [tab-size:4]";
 
 /** Coloured copy of the text drawn behind the (transparent) textarea. */
 function Highlights({ text }: { text: string }) {
@@ -290,7 +290,7 @@ export default function EditDraftPage() {
     return (
       <PageShell>
         {backLink}
-        <section className={`${tile} flex flex-col items-center py-14 text-center`}>
+        <section className={`${tile} flex flex-col items-center py-10 sm:py-14 text-center`}>
           <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
             <AlertTriangle className="size-6 text-hv-red" />
           </div>
@@ -308,7 +308,7 @@ export default function EditDraftPage() {
 
   // Like the Document page's info card: what this is, its state, and the actions.
   const statusCard = (
-    <section className="rounded-[1.75rem] bg-hv-card p-5">
+    <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
       <p className="flex items-center gap-1.5 text-sm text-hv-sub">
         <span className={`size-1.5 rounded-full ${dirty ? "bg-hv-brand" : "bg-hv-muted"}`} />
         {dirty ? "Unsaved changes" : "Editing draft"}
@@ -345,7 +345,7 @@ export default function EditDraftPage() {
 
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
         {/* ------------------------------ Document ------------------------------ */}
-        <section className={`${tile} flex min-w-0 flex-col p-3 sm:p-4`} aria-labelledby="doc-title">
+        <section className="flex min-w-0 flex-col rounded-[1.75rem] bg-hv-card p-2 sm:p-4" aria-labelledby="doc-title">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-2 px-2 pb-3 pt-2 sm:px-3">
             <h2 id="doc-title" className="mr-auto text-xl font-medium tracking-[-0.03em] text-hv-ink">
@@ -433,8 +433,8 @@ export default function EditDraftPage() {
               />
             </div>
           ) : (
-            <div className="rounded-2xl bg-hv-chip p-2 sm:p-6">
-              <div className="mx-auto min-h-[28rem] max-w-[52rem] rounded-[1.25rem] bg-white px-5 pb-10 pt-8 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-12 sm:py-14">
+            <div className="rounded-2xl bg-hv-chip p-1.5 sm:p-6">
+              <div className="mx-auto min-h-[28rem] max-w-[52rem] rounded-[1.25rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-12 sm:py-14">
                 {!details.contractContent.trim() ? (
                   <p className="py-20 text-center text-[15px] text-hv-muted">Nothing to preview yet. Write something first.</p>
                 ) : structured ? (

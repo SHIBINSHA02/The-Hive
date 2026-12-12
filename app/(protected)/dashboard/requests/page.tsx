@@ -157,10 +157,10 @@ function Requests() {
   /* --------------------------------- Render -------------------------------- */
   return (
     <div
-      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] md:min-h-[calc(100%+4rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 lg:px-10 lg:py-10`}
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] md:min-h-[calc(100%+4rem)] px-3 py-4 sm:px-6 sm:py-6 md:-mx-8 md:-mb-8 md:-mt-8 lg:px-10 lg:py-10`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className="mx-auto w-full max-w-[100rem] space-y-8">
+      <div className="mx-auto w-full max-w-[100rem] space-y-5 sm:space-y-8">
         {/* ---------- HEADER ---------- */}
         <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -285,7 +285,7 @@ function Requests() {
             }
           />
         ) : (
-          <div className="space-y-12">
+          <div className="space-y-8 sm:space-y-12">
             {groups.map((g) => (
               <section key={g.key} aria-labelledby={`group-${g.key}`}>
                 <header className="mb-5">
@@ -327,7 +327,7 @@ function Requests() {
             aria-modal="true"
             aria-labelledby="withdraw-title"
             aria-describedby="withdraw-body"
-            className="relative w-full max-w-md rounded-[1.75rem] bg-hv-card p-7"
+            className="relative w-full max-w-md rounded-[1.75rem] bg-hv-card p-4 sm:p-7"
           >
             <h3 id="withdraw-title" className="text-2xl font-medium tracking-[-0.03em] text-hv-ink">
               Withdraw this request?
@@ -397,7 +397,7 @@ function StateMessage({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-6 py-16 text-center sm:py-20">
+    <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-6 sm:py-20">
       <div className={`grid size-16 place-items-center rounded-full ${tint === "bg-hv-card" ? "bg-hv-chip" : tint}`}>{icon}</div>
       <p className="mt-6 inline-flex rounded-full bg-hv-chip px-3.5 py-[0.3125rem] text-sm font-medium text-hv-body">{label}</p>
       <h3 className="mt-4 text-[clamp(1.75rem,3vw,2.25rem)] font-normal tracking-[-0.04em] text-hv-ink">{title}</h3>
@@ -411,7 +411,7 @@ function Skeleton() {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-busy="true" aria-label="Loading requests">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex animate-pulse flex-col gap-5 rounded-[1.75rem] bg-hv-card p-6">
+        <div key={i} className="flex animate-pulse flex-col gap-5 rounded-[1.75rem] bg-hv-card p-4 sm:p-6">
           <div className="flex items-center gap-3">
             <div className="size-11 rounded-full bg-hv-chip" />
             <div className="flex-1 space-y-2">

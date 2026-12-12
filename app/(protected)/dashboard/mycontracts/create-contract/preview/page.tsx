@@ -147,7 +147,7 @@ export default function ReviewPage() {
   return (
     <>
       {/* ---------- TOOLBAR ---------- */}
-      <div className="sticky top-[4.75rem] z-20 flex md:top-3 flex-wrap items-center gap-3 rounded-[1.75rem] bg-hv-card/90 p-3 pl-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md sm:flex-nowrap">
+      <div className="sticky top-3 z-20 flex flex-wrap items-center gap-3 rounded-[1.75rem] bg-hv-card/90 p-3 pl-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md sm:flex-nowrap">
         <div className="min-w-0 flex-1">
           <p className="break-words text-[15px] font-medium text-hv-ink sm:truncate">{title}</p>
           <p className="break-words text-sm text-hv-sub sm:truncate">
@@ -197,7 +197,7 @@ export default function ReviewPage() {
 
         {/* ---------- DOCUMENT ---------- */}
         <div className="order-2 min-w-0 xl:order-none">
-          <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-6 py-12 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
+          <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
             <ContractPaper
               doc={doc}
               kicker={template.templateConfig.name}
@@ -249,7 +249,7 @@ export default function ReviewPage() {
           </section>
 
           {/* At a glance */}
-          <section className="rounded-[1.75rem] bg-hv-card p-5">
+          <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
             <h2 className="text-[15px] font-medium text-hv-ink">At a glance</h2>
 
             <Glance label="Parties" href={builderHref(type, 0)}>
@@ -305,7 +305,7 @@ export default function ReviewPage() {
           </section>
 
           {/* Logo */}
-          <section className="flex items-center gap-4 rounded-[1.75rem] bg-hv-card p-5">
+          <section className="flex items-center gap-4 rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
             <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-hv-chip">
               {formData.COMPANY_LOGO ? (
                 <img src={formData.COMPANY_LOGO} alt="Your logo" className="size-full object-contain p-1.5" />

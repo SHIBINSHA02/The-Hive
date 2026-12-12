@@ -83,7 +83,7 @@ export default function NegotiationDocument({
   const select = `h-9 appearance-none rounded-full bg-hv-chip pl-3.5 pr-9 text-sm font-medium text-hv-ink ${focusRing}`;
 
   return (
-    <section className="flex flex-col p-4 sm:p-6">
+    <section className="flex flex-col p-3 sm:p-6">
       {/* Title + views: pinned under the page's tab bar while the document scrolls (wide screens). */}
       <div className="flex flex-wrap items-center justify-between gap-3 xl:sticky xl:top-10 xl:z-10 xl:-mx-6 xl:-mt-6 xl:rounded-t-[1.75rem] xl:bg-hv-card/95 xl:px-6 xl:pb-3 xl:pt-6 xl:backdrop-blur">
         <div className="min-w-0">
@@ -172,7 +172,7 @@ export default function NegotiationDocument({
           )}
 
           {versions.length < 2 && cmp.head !== "draft" ? (
-            <div className="rounded-2xl bg-hv-chip px-6 py-10 text-center">
+            <div className="rounded-2xl bg-hv-chip px-4 py-10 text-center sm:px-6 sm:py-10">
               <p className="text-[15px] font-medium text-hv-ink">This is the first version</p>
               <p className="mx-auto mt-1 max-w-sm text-sm text-hv-sub">
                 Nothing has changed yet. When someone edits the text, each change shows up here line by line.

@@ -55,7 +55,7 @@ export function StepShell({ index, children }: { index: number; children: ReactN
 
   return (
     <ShowErrorsContext.Provider value={showErrors}>
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5 sm:gap-8">
         <header>
           <p className="text-sm font-medium text-hv-brand">
             Step {index + 1} of {steps.length}
@@ -109,7 +109,7 @@ export function FieldGroup({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-3xl border border-hv-line p-5 sm:p-6">
+    <section className="rounded-3xl border border-hv-line p-3.5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <h3 className="text-lg font-medium tracking-[-0.03em] text-hv-ink">{title}</h3>
         {badge}

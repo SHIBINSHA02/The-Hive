@@ -9,7 +9,7 @@ const pill =
 export default function NotFound() {
   return (
     <div className={`hive-site ${hiveFontVars} grid min-h-dvh place-items-center px-4`} style={{ backgroundColor: "var(--hv-chip)" }}>
-      <section className="flex w-full max-w-lg flex-col items-center rounded-[1.75rem] bg-hv-card px-6 py-14 text-center sm:px-10">
+      <section className="flex w-full max-w-lg flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-10 sm:py-14">
         <p className="font-mono text-sm text-hv-muted">404</p>
         <h1 className="mt-3 text-[clamp(1.75rem,4vw,2.25rem)] font-normal leading-[1.1] tracking-[-0.045em] text-hv-ink">
           Page not found.

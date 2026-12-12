@@ -212,7 +212,7 @@ export default function DiffView({
 
   if (diff.same)
     return (
-      <div className={`flex flex-col items-center rounded-2xl bg-hv-chip px-6 py-12 text-center ${className}`}>
+      <div className={`flex flex-col items-center rounded-2xl bg-hv-chip px-4 py-10 text-center sm:px-6 sm:py-12 ${className}`}>
         <Check className="size-6 text-hv-green" />
         <p className="mt-2 text-[15px] font-medium text-hv-ink">No text changes</p>
         <p className="mt-1 max-w-sm text-sm text-hv-sub">{emptyMessage}</p>

@@ -103,7 +103,7 @@ export function PaymentSchedule() {
   const invalid = showErrors && !stored.trim();
 
   return (
-    <section data-field="PAYMENT_SCHEDULE" className={`rounded-3xl border p-5 sm:p-6 ${invalid ? "border-hv-red/50" : "border-hv-line"}`}>
+    <section data-field="PAYMENT_SCHEDULE" className={`rounded-3xl border p-3.5 sm:p-6 ${invalid ? "border-hv-red/50" : "border-hv-line"}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-medium tracking-[-0.03em] text-hv-ink">Payment schedule</h3>

@@ -50,7 +50,7 @@ export default function Features() {
           lead="From the first draft to the renewal notice, every step of an agreement lives in one workspace."
         />
 
-        <div className="mt-16 grid items-center gap-14 lg:mt-20 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-20">
+        <div className="mt-10 grid items-center gap-8 sm:mt-16 sm:gap-14 lg:mt-20 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-20">
           {/* the comb */}
           <div
             role="tablist"
@@ -117,7 +117,7 @@ export default function Features() {
             aria-labelledby={`tab-${current.key}`}
             className="grid overflow-hidden rounded-3xl border border-hv-line-strong bg-hv-card md:min-h-[34rem] md:grid-cols-2"
           >
-            <div key={current.key} className="hv-fade flex min-h-[22rem] flex-col justify-between gap-10 p-8 sm:p-10">
+            <div key={current.key} className="hv-fade flex flex-col justify-between gap-8 p-5 sm:min-h-[22rem] sm:gap-10 sm:p-10">
               <div className="flex items-center justify-between">
                 <span className="hv-hex grid size-14 place-items-center bg-hv-brand text-white">
                   <CurrentIcon className="size-6" />
@@ -143,7 +143,7 @@ export default function Features() {
             </div>
             <div
               aria-hidden="true"
-              className="flex min-h-[27rem] items-center border-t border-hv-line bg-hv-paper p-5 sm:p-8 md:min-h-0 md:border-l md:border-t-0"
+              className="flex min-h-[27rem] items-center border-t border-hv-line bg-hv-paper p-4 sm:p-8 md:min-h-0 md:border-l md:border-t-0"
             >
               <div key={current.key} className="hv-fade w-full">
                 <FeatureScene id={current.key} />

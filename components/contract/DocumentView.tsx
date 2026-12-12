@@ -344,7 +344,7 @@ function DocumentPage() {
   };
 
   const infoCard = (
-    <section className="rounded-[1.75rem] bg-hv-card p-5">
+    <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
       <p className="flex items-center gap-1.5 text-sm text-hv-sub">
         <span className={`size-1.5 rounded-full ${stage.dot}`} />
         {getStatusLabel(contract.contractStatus)}
@@ -414,7 +414,7 @@ function DocumentPage() {
     }`;
 
   const editCard = (
-    <section className="rounded-[1.75rem] bg-hv-card p-5">
+    <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
       <p className="flex items-center gap-1.5 text-sm font-medium text-hv-brand">
         <Pencil className="size-3.5" /> Proposing changes
       </p>
@@ -591,7 +591,7 @@ function DocumentPage() {
             editPanel
           ) : showChanges && base ? (
             <section className="overflow-hidden rounded-[1.75rem] bg-hv-card">
-              <div className="flex flex-wrap items-center gap-3 border-b border-hv-line px-5 py-4">
+              <div className="flex flex-wrap items-center gap-3 border-b border-hv-line px-4 py-3 sm:px-5 sm:py-4">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[15px] font-medium text-hv-ink">
                     Version {baseNumber} → version {latest.revision} (current)
@@ -618,7 +618,7 @@ function DocumentPage() {
                   </label>
                 )}
               </div>
-              <div className="p-3 sm:p-4">
+              <div className="p-2 sm:p-4">
                 <DiffView
                   oldText={base.content}
                   newText={content}
@@ -630,7 +630,7 @@ function DocumentPage() {
             </section>
           ) : mode === "pages" ? null : content ? (
             <div className="relative">
-            <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-5 pb-10 pt-8 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
+            <div className="mx-auto max-w-[52rem] rounded-[1.75rem] bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_rgba(0,0,0,0.06)] sm:px-14 sm:py-16 lg:px-20">
               {structured ? (
                 <ContractPaper
                   doc={doc}
@@ -650,7 +650,7 @@ function DocumentPage() {
             </div>
             </div>
           ) : (
-            <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-6 py-20 text-center">
+            <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-6 sm:py-20">
               <FileText className="size-7 text-hv-muted" />
               <p className="mt-3 text-[15px] font-medium text-hv-ink">No document text yet</p>
               <p className="mt-1 max-w-sm text-sm text-hv-sub">The contract body hasn&apos;t been written.</p>
@@ -669,7 +669,7 @@ function DocumentPage() {
           )}
 
           {/* Versions */}
-          <section className="rounded-[1.75rem] bg-hv-card p-5">
+          <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
             <div className="flex items-center gap-2">
               <History className="size-4 text-hv-sub" />
               <h2 className="text-[15px] font-medium text-hv-ink">Versions</h2>
@@ -703,7 +703,7 @@ function DocumentPage() {
           </section>
 
           {/* Payments */}
-          <section className="rounded-[1.75rem] bg-hv-card p-5">
+          <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-5">
             <h2 className="text-[15px] font-medium text-hv-ink">Payments</h2>
             {finance ? (
               <>

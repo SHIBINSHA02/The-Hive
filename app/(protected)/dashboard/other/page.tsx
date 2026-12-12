@@ -221,10 +221,10 @@ export default function AnalyzerPage() {
 
   return (
     <div
-      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10`}
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-3 py-4 sm:px-6 sm:py-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className="mx-auto w-full max-w-[100rem] space-y-8">
+      <div className="mx-auto w-full max-w-[100rem] space-y-5 sm:space-y-8">
         {/* ---------- HEADER ---------- */}
         <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <h1 className="text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink">
@@ -240,7 +240,7 @@ export default function AnalyzerPage() {
 
         {/* ---------- SET UP: file + side ---------- */}
         <section className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <div className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+          <div className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
             <h2 className="text-xl font-medium tracking-[-0.03em] text-hv-ink">1. Contract</h2>
             <input
               ref={inputRef}
@@ -286,7 +286,7 @@ export default function AnalyzerPage() {
                   setDragging(false);
                   pickFile(e.dataTransfer.files?.[0]);
                 }}
-                className={`mt-5 flex w-full flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed px-6 py-12 text-center transition-colors ${focusRing} ${
+                className={`mt-5 flex w-full flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed px-4 py-10 text-center sm:px-6 sm:py-12 transition-colors ${focusRing} ${
                   dragging ? "border-hv-brand bg-hv-brand-soft" : "border-hv-line-strong bg-hv-chip hover:border-hv-ink"
                 }`}
               >
@@ -306,7 +306,7 @@ export default function AnalyzerPage() {
             )}
           </div>
 
-          <div className="flex flex-col rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+          <div className="flex flex-col rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
             <h2 className="text-xl font-medium tracking-[-0.03em] text-hv-ink">2. Your side</h2>
             <div role="radiogroup" aria-label="Your side of the contract" className="mt-5 space-y-2">
               {ROLES.map((r) => {
@@ -347,7 +347,7 @@ export default function AnalyzerPage() {
 
         {/* ---------- PROGRESS ---------- */}
         {running && (
-          <section aria-live="polite" className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+          <section aria-live="polite" className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
             <div className="flex items-baseline justify-between gap-4">
               <p className="text-[15px] font-medium text-hv-ink">{status}</p>
               <p className="text-sm tabular-nums text-hv-sub">{Math.round(progress)}%</p>
@@ -361,7 +361,7 @@ export default function AnalyzerPage() {
 
         {/* ---------- ERROR ---------- */}
         {phase === "error" && (
-          <section className="flex flex-col items-start gap-4 rounded-[1.75rem] bg-hv-card p-6 sm:flex-row sm:items-center sm:p-8">
+          <section className="flex flex-col items-start gap-4 rounded-[1.75rem] bg-hv-card p-4 sm:flex-row sm:items-center sm:p-8">
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-hv-red-soft">
               <AlertTriangle className="size-5 text-hv-red" />
             </span>
@@ -385,7 +385,7 @@ export default function AnalyzerPage() {
               { title: "Risks for your side", text: "Terms that could cost you, lock you in or leave you exposed." },
               { title: "Clauses worth reading", text: "The parts to check closely before you sign." },
             ].map((x) => (
-              <div key={x.title} className="rounded-[1.75rem] bg-hv-card/60 p-6">
+              <div key={x.title} className="rounded-[1.75rem] bg-hv-card/60 p-4 sm:p-6">
                 <p className="text-[15px] font-medium text-hv-ink">{x.title}</p>
                 <p className="mt-1 text-sm text-hv-sub">{x.text}</p>
               </div>
@@ -403,7 +403,7 @@ export default function AnalyzerPage() {
             )}
 
             {summary !== undefined && summary !== null && summary !== "" && (
-              <section aria-labelledby="summary" className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+              <section aria-labelledby="summary" className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
                 <h2 id="summary" className="flex items-center gap-3 text-xl font-medium tracking-[-0.03em] text-hv-ink">
                   <ScrollText className="size-5 text-hv-brand" />
                   Summary
@@ -435,7 +435,7 @@ export default function AnalyzerPage() {
 function ResultList({ title, items, tone }: { title: string; items: Json[]; tone?: "risk" }) {
   if (items.length === 0) return null;
   return (
-    <section className="rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+    <section className="rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
       <h2 className="text-xl font-medium tracking-[-0.03em] text-hv-ink">
         {title} <span className="font-normal text-hv-muted">({items.length})</span>
       </h2>

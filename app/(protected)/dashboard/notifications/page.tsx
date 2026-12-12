@@ -229,10 +229,10 @@ export default function NotificationsPage() {
   /* --------------------------------- Render -------------------------------- */
   return (
     <div
-      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10`}
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-3 py-4 sm:px-6 sm:py-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className="mx-auto w-full max-w-[100rem] space-y-8">
+      <div className="mx-auto w-full max-w-[100rem] space-y-5 sm:space-y-8">
         {/* ---------- HEADER ---------- */}
         <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <h1 className="text-[clamp(2rem,4.4vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.05em] text-hv-ink">
@@ -553,7 +553,7 @@ function Empty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-6 py-16 text-center">
+    <div className="flex flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-6 sm:py-16">
       <div className={`grid size-14 place-items-center rounded-full ${tint}`}>{icon}</div>
       <h2 className="mt-5 text-[clamp(1.5rem,2.6vw,2rem)] font-normal tracking-[-0.04em] text-hv-ink">{title}</h2>
       <p className="mt-1 max-w-md text-[15px] text-hv-sub">{body}</p>

@@ -73,7 +73,7 @@ export default function CreateContractPage() {
             0
           );
           return (
-            <article key={t.contractType} className="flex min-h-[20rem] flex-col rounded-[1.75rem] bg-hv-card p-6 sm:p-8">
+            <article key={t.contractType} className="flex flex-col sm:min-h-[20rem] rounded-[1.75rem] bg-hv-card p-4 sm:p-8">
               <div className="flex items-start justify-between gap-3">
                 <span className="grid size-12 place-items-center rounded-2xl bg-hv-brand-soft text-hv-brand">
                   <FileText className="size-5" />
@@ -125,7 +125,7 @@ export default function CreateContractPage() {
           );
         })}
 
-        <div className="flex min-h-[20rem] flex-col items-center justify-center rounded-[1.75rem] border-2 border-dashed border-hv-line-strong p-8 text-center">
+        <div className="flex flex-col sm:min-h-[20rem] items-center justify-center rounded-[1.75rem] border-2 border-dashed border-hv-line-strong p-5 sm:p-8 text-center">
           <span className="grid size-12 place-items-center rounded-2xl bg-hv-card text-hv-muted">
             <Layers className="size-5" />
           </span>

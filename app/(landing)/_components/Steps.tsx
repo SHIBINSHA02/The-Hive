@@ -11,11 +11,11 @@ export default function Steps() {
       <div className="hv-container">
         <SectionTitle id="steps-title" label="How it works" title="From blank page to signed." rest="Three steps." />
 
-        <ol className="mt-16 border-t-2 border-hv-ink lg:mt-20">
+        <ol className="mt-10 border-t-2 sm:mt-16 border-hv-ink lg:mt-20">
           {steps.map((s, i) => (
             <li
               key={s.title}
-              className="hv-reveal group grid items-baseline gap-x-10 gap-y-3 border-b border-hv-line py-10 md:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)] lg:py-12"
+              className="hv-reveal group grid items-baseline gap-x-10 gap-y-3 border-b border-hv-line py-7 sm:py-10 md:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)] lg:py-12"
             >
               <span
                 aria-hidden="true"

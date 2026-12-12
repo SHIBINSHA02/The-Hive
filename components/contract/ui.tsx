@@ -16,7 +16,7 @@ export const btnInk = `${btnBase} bg-hv-brand text-white hover:bg-hv-brand-deep`
 export const btnLine = `${btnBase} bg-hv-card text-hv-ink shadow-[inset_0_0_0_1px_var(--hv-line-strong)] hover:shadow-[inset_0_0_0_1px_var(--hv-ink)]`;
 
 /** White tile on the grey page. */
-export const tile = "rounded-[1.75rem] bg-hv-card p-6";
+export const tile = "rounded-[1.75rem] bg-hv-card p-4 sm:p-6";
 /** Small white pill above a page title (same as the count pill on My contracts). */
 export const chip = "inline-flex items-center rounded-full bg-hv-card px-3.5 py-[0.3125rem] text-sm font-medium text-hv-body";
 /** Page title. */
@@ -58,12 +58,12 @@ export function LogoUpload({ onFile }: { onFile: (dataUrl: string) => void }) {
 export function PageShell({ children, fill = false }: { children: React.ReactNode; fill?: boolean }) {
   return (
     <div
-      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-4 py-6 sm:px-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10 ${
+      className={`hive-site ${hiveFontVars} -mx-6 -mb-6 min-h-[calc(100%+1.5rem)] px-3 py-4 sm:px-6 sm:py-6 md:-mx-8 md:-mb-8 md:-mt-8 md:min-h-[calc(100%+4rem)] lg:px-10 lg:py-10 ${
         fill ? "xl:flex xl:h-[calc(100%+4rem)] xl:flex-col" : ""
       }`}
       style={{ backgroundColor: "var(--hv-chip)" }}
     >
-      <div className={`mx-auto w-full max-w-400 space-y-8 ${fill ? "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" : ""}`}>{children}</div>
+      <div className={`mx-auto w-full max-w-400 space-y-5 sm:space-y-8 ${fill ? "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" : ""}`}>{children}</div>
     </div>
   );
 }
@@ -102,7 +102,7 @@ export function NextStepCard({
   return (
     <section
       aria-label="Next step"
-      className={`flex flex-col gap-4 rounded-[1.75rem] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5 ${bg}`}
+      className={`flex flex-col gap-4 rounded-[1.75rem] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5 ${bg}`}
     >
       <div className="flex min-w-0 items-start gap-3">
         <span className={`grid size-9 shrink-0 place-items-center rounded-full bg-white ${fg}`}>

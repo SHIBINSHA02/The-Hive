@@ -106,7 +106,7 @@ function SignatureCard({ s }: { s: Signatory }) {
   // Signing replaces the "____" line with "DIGITALLY SIGNED by <id> (<role>) on <date>".
   const signedOn = sigLine?.value.match(/^DIGITALLY SIGNED\b.*?\bon\s+(.+)$/i)?.[1];
   return (
-    <div className="rounded-xl p-5 ring-1 ring-hv-line">
+    <div className="rounded-xl p-4 ring-1 sm:p-5 ring-hv-line">
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-hv-muted">{s.party}</p>
       <p className="mt-1 text-[1.05em] font-medium text-hv-ink">
         <Inline text={s.name} />

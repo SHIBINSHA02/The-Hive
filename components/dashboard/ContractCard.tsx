@@ -172,7 +172,7 @@ const ContractCard = ({ contract, variant = "grid", onDownloadError }: ContractC
 
   /* ---------------------------- GRID (card view) --------------------------- */
   return (
-    <div className={`group relative flex h-full flex-col gap-5 rounded-[1.75rem] bg-hv-card p-6 ${lift}`}>
+    <div className={`group relative flex h-full flex-col gap-5 rounded-[1.75rem] bg-hv-card p-4 sm:p-6 ${lift}`}>
       <div className="flex items-start gap-3">
         <Avatar src={contract.companyLogoUrl} name={company} size="md" />
         <div className="min-w-0 flex-1 pt-0.5">

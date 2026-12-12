@@ -157,9 +157,9 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
         )}
       </div>
 
-      <div ref={scrollRef} className="@container min-h-0 flex-1 overflow-y-auto bg-hv-chip p-2.5 sm:p-4">
+      <div ref={scrollRef} className="@container min-h-0 flex-1 overflow-y-auto bg-hv-chip p-2 sm:p-4">
         {!hasData ? (
-          <div className="grid h-full min-h-80 place-items-center rounded-2xl bg-hv-card p-8 text-center">
+          <div className="grid h-full min-h-80 place-items-center rounded-2xl bg-hv-card p-4 sm:p-8 text-center">
             <div>
               <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-hv-chip">
                 <FileText className="size-6 text-hv-muted" />
@@ -169,7 +169,7 @@ export function LivePreview({ onClose }: { onClose?: () => void } = {}) {
             </div>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-[46rem] rounded-xl bg-white px-5 py-7 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] @md:px-8 @md:py-10 @2xl:px-12 @2xl:py-12">
+          <div className="mx-auto w-full max-w-[46rem] rounded-xl bg-white px-4 py-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_30px_rgba(0,0,0,0.05)] @md:px-8 @md:py-10 @2xl:px-12 @2xl:py-12">
             <ContractPaper
               doc={doc}
               compact

@@ -12,7 +12,7 @@ const pill =
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <div className={`hive-site ${hiveFontVars} grid min-h-dvh place-items-center px-4`} style={{ backgroundColor: "var(--hv-chip)" }}>
-      <section className="flex w-full max-w-lg flex-col items-center rounded-[1.75rem] bg-hv-card px-6 py-14 text-center sm:px-10">
+      <section className="flex w-full max-w-lg flex-col items-center rounded-[1.75rem] bg-hv-card px-4 py-10 text-center sm:px-10 sm:py-14">
         <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
           <AlertTriangle className="size-6 text-hv-red" />
         </div>

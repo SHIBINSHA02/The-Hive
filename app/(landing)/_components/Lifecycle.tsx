@@ -17,7 +17,7 @@ export default function Lifecycle() {
           </p>
         </div>
 
-        <ol className="hv-reveal relative mt-20 grid gap-12 pl-16 md:mt-24 md:grid-cols-5 md:gap-6 md:pl-0">
+        <ol className="hv-reveal relative mt-12 grid gap-8 pl-16 sm:mt-20 sm:gap-12 md:mt-24 md:grid-cols-5 md:gap-6 md:pl-0">
           <span aria-hidden="true" className="absolute bottom-6 left-6 top-6 w-px bg-white/20 md:hidden">
             <span className="hv-bead-y absolute left-1/2 size-3 -translate-x-1/2 rounded-full bg-hv-sky" />
           </span>

@@ -181,7 +181,7 @@ function Deadlines() {
       {loading ? (
         <Skeleton />
       ) : error || !data || !t ? (
-        <section className={`${tile} flex flex-col items-center py-14 text-center`}>
+        <section className={`${tile} flex flex-col items-center py-10 sm:py-14 text-center`}>
           <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
             <AlertTriangle className="size-6 text-hv-red" />
           </div>
@@ -276,7 +276,7 @@ function Deadlines() {
               </div>
 
               {items.length === 0 ? (
-                <section className={`${tile} flex flex-col items-center py-16 text-center`}>
+                <section className={`${tile} flex flex-col items-center py-10 sm:py-16 text-center`}>
                   <CalendarCheck2 className="size-8 text-hv-green" />
                   <h2 className="mt-4 text-xl font-medium tracking-[-0.03em] text-hv-ink">
                     {counts.all === 0 ? "Nothing due." : "No matches."}
@@ -385,7 +385,7 @@ function Ticket({ item }: { item: Item }) {
   return (
     <li className="relative flex flex-col rounded-3xl bg-hv-card">
       {/* Body: links to the contract */}
-      <Link href={item.href} className={`group block rounded-t-3xl p-6 pb-5 ${focusRing}`}>
+      <Link href={item.href} className={`group block rounded-t-3xl p-4 sm:p-6 sm:pb-5 ${focusRing}`}>
         <span className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 text-sm text-hv-sub">
             <span className="grid size-7 place-items-center rounded-full bg-hv-chip text-hv-ink">
@@ -420,13 +420,13 @@ function Ticket({ item }: { item: Item }) {
       </Link>
 
       {/* Perforation: a dashed tear line with notches cut out of both edges (page colour) */}
-      <div className="relative mx-6 border-t-2 border-dashed border-hv-line" aria-hidden>
+      <div className="relative mx-4 border-t-2 sm:mx-6 border-dashed border-hv-line" aria-hidden>
         <span className="absolute -left-9 -top-3 size-6 rounded-full bg-hv-chip" />
         <span className="absolute -right-9 -top-3 size-6 rounded-full bg-hv-chip" />
       </div>
 
       {/* Stub: date + reminder */}
-      <div className="flex items-center justify-between gap-3 px-6 py-4">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
         <span className="text-sm text-hv-sub">
           {item.days < 0 ? "Was due" : "Due"} <span className={`font-medium ${tone.date}`}>{due}</span>
         </span>

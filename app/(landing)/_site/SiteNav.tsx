@@ -114,7 +114,7 @@ export default function SiteNav() {
       {open && (
         <div
           id="hv-menu"
-          className="hv-fade flex h-[calc(100svh-4.5rem)] flex-col overflow-y-auto bg-hv-ink px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 text-white sm:px-8 lg:hidden"
+          className="hv-fade flex h-[calc(100svh-4.5rem)] flex-col overflow-y-auto bg-hv-ink px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 text-white sm:px-8 lg:hidden"
         >
           <nav aria-label="Main" className="flex flex-col">
             {links.map((link, i) => (

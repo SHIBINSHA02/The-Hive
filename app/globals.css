@@ -297,12 +297,13 @@ body {
     margin-inline: auto;
     width: 100%;
     max-width: 88rem;
-    padding-inline: 1.25rem;
+    padding-inline: 1rem;
   }
   @media (min-width: 640px) { .hv-container { padding-inline: 2rem; } }
   @media (min-width: 1024px) { .hv-container { padding-inline: 3rem; } }
 
-  .hv-section { padding-block: 6rem; }
+  .hv-section { padding-block: 4rem; }
+  @media (min-width: 640px) { .hv-section { padding-block: 6rem; } }
   @media (min-width: 1024px) { .hv-section { padding-block: 9rem; } }
 
   /* ---------- Type scale ----------

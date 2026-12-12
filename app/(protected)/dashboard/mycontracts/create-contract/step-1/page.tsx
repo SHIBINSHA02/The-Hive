@@ -19,7 +19,7 @@ export default function StepOnePage() {
   return (
     <StepShell index={0}>
       {roles.length > 0 && (
-        <section className="rounded-3xl bg-hv-chip p-5 sm:p-6">
+        <section className="rounded-3xl bg-hv-chip p-4 sm:p-6">
           <h3 className="text-[15px] font-medium text-hv-ink">You&apos;re creating this as</h3>
           <p className="text-sm text-hv-sub">We fill in your side from your profile.</p>
           <div role="radiogroup" aria-label="Your role" className="mt-4 grid gap-2 sm:grid-cols-2">
