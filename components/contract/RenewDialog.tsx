@@ -9,11 +9,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
+import { useMutation } from "@tanstack/react-query";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
 import { ArrowUpRight, CalendarRange, FilePen, Loader2, RefreshCw, Send, X } from "lucide-react";
 import { getContractHref } from "@/components/dashboard/contractStatus";
 import { useContractActions } from "@/contexts/ContractActionsContext";
 import { useContractRecord, useLoadedContract } from "@/contexts/ContractRecordContext";
+import { ApiError, api, contractUrl, messageOf } from "@/lib/api";
+import { useInvalidateContractLists } from "@/lib/queries";
 import { useToast } from "@/contexts/ToastContext";
 import { btnInk, btnLine, focusRing } from "./ui";
 
@@ -38,9 +41,35 @@ export default function RenewDialog() {
   const [end, setEnd] = useState(toInput(new Date(today.getTime() + prevLength)));
   const [note, setNote] = useState("");
   const [next, setNext] = useState<RenewNext>("send");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [existing, setExisting] = useState<{ id: string; status: string } | null>(null);
+
+  const invalidateContractLists = useInvalidateContractLists();
+  const { mutate: renew, isPending: busy } = useMutation({
+    mutationFn: () =>
+      api<{ id: string; contractStatus: string; message?: string }>(contractUrl(contractId, "/renew"), {
+        method: "POST",
+        body: {
+          startDate: new Date(`${start}T00:00:00`).toISOString(),
+          deadline: new Date(`${end}T00:00:00`).toISOString(),
+          message: note,
+          partyB_Email: email.trim(),
+          sendNow: next === "send",
+        },
+        fallback: "Couldn't renew the contract.",
+      }),
+    onSuccess: (created) => {
+      void invalidateContractLists();
+      showToast("success", created.message || "Renewal created.");
+      onClose();
+      router.push(getContractHref(created.id, created.contractStatus));
+    },
+    onError: (err) => {
+      // 409: it was already renewed; the dialog links to that contract.
+      if (err instanceof ApiError && err.status === 409 && err.data.existing) setExisting(err.data.existing as { id: string; status: string });
+      setError(messageOf(err));
+    },
+  });
 
   const other = email || "the other party";
 
@@ -59,35 +88,13 @@ export default function RenewDialog() {
 
   const days = Math.round((new Date(end).getTime() - new Date(start).getTime()) / DAY);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setExisting(null);
     if (next === "send" && !email.trim()) return setError("Add the email of the person to renew with, or save it as a draft.");
     if (!(days > 0)) return setError("The end date must be after the start date.");
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/contracts/${encodeURIComponent(contractId)}/renew`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          startDate: new Date(`${start}T00:00:00`).toISOString(),
-          deadline: new Date(`${end}T00:00:00`).toISOString(),
-          message: note,
-          partyB_Email: email.trim(),
-          sendNow: next === "send",
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.status === 409 && json.existing) setExisting(json.existing);
-      if (!res.ok) throw new Error(json.error || "Couldn't renew the contract.");
-      showToast("success", json.message || "Renewal created.");
-      onClose();
-      router.push(getContractHref(json.id, json.contractStatus));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't renew the contract.");
-      setBusy(false);
-    }
+    renew();
   };
 
   const input = `h-11 w-full rounded-xl bg-hv-chip px-3.5 text-[15px] text-hv-ink outline-none transition focus:bg-white focus:outline-2 focus:outline-hv-brand`;

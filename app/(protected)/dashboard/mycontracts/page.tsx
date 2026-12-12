@@ -3,8 +3,11 @@
 // pill filters by stage, a section per stage, and the Hive AI drawer.
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, messageOf } from "@/lib/api";
+import { contractsQuery, useInvalidateContractLists } from "@/lib/queries";
 import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -33,6 +36,7 @@ type ViewMode = "grid" | "row";
 type ChatMessage = { role: "user" | "bot"; text: string; error?: boolean };
 
 const VIEW_STORAGE_KEY = "hive.mycontracts.view";
+const NO_CONTRACTS: Contract[] = [];
 const GREETING: ChatMessage = {
   role: "bot",
   text: "Hi! I'm Hive AI. Ask me about terms, totals or deadlines across all of your contracts.",
@@ -61,9 +65,9 @@ function MyContracts() {
   const router = useRouter();
   const { showToast } = useToast();
 
-  const [contracts, setContracts] = useState<Contract[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
+  const invalidateContractLists = useInvalidateContractLists();
+  const { data: contracts = NO_CONTRACTS, isPending: loading, isLoadingError, error, refetch } = useQuery(contractsQuery());
 
   // Stage filter and search live in the URL (?stage=active&q=tesla).
   const [activeTab, setActiveTab] = useUrlChoice<"all" | StageKey>("stage", "all", ["all", ...STAGES.map((s) => s.key)]);
@@ -71,7 +75,17 @@ function MyContracts() {
   const [view, setView] = useState<ViewMode>("grid");
 
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const { mutate: deleteTerminated, isPending: deleting } = useMutation({
+    mutationFn: () => api("/api/contracts/terminated", { method: "DELETE", fallback: "Failed to delete terminated contracts." }),
+    onSuccess: () => {
+      queryClient.setQueryData(contractsQuery().queryKey, (prev) => prev?.filter((c) => c.contractStatus !== "terminated"));
+      void invalidateContractLists();
+      if (activeTab === "terminated") setActiveTab("all");
+      showToast("success", "Terminated contracts deleted.");
+    },
+    onError: (err) => showToast("error", messageOf(err)),
+    onSettled: () => setConfirmOpen(false),
+  });
 
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
@@ -79,26 +93,6 @@ function MyContracts() {
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
-
-  /* ------------------------------ Data loading ----------------------------- */
-  const fetchContracts = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const res = await fetch("/api/contracts");
-      if (!res.ok) throw new Error("We couldn't load your contracts.");
-      const data = await res.json();
-      setContracts(Array.isArray(data) ? data : []);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchContracts();
-  }, [fetchContracts]);
 
   // Restore the saved view after mount (avoids a hydration mismatch).
   useEffect(() => {
@@ -157,23 +151,6 @@ function MyContracts() {
       ]);
     } finally {
       setIsTyping(false);
-    }
-  };
-
-  /* ---------------------------- Delete terminated --------------------------- */
-  const handleDeleteTerminated = async () => {
-    setDeleting(true);
-    try {
-      const res = await fetch("/api/contracts/terminated", { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete terminated contracts.");
-      setContracts((prev) => prev.filter((c) => c.contractStatus !== "terminated"));
-      if (activeTab === "terminated") setActiveTab("all");
-      showToast("success", "Terminated contracts deleted.");
-    } catch (err: unknown) {
-      showToast("error", err instanceof Error ? err.message : "Error deleting contracts.");
-    } finally {
-      setDeleting(false);
-      setConfirmOpen(false);
     }
   };
 
@@ -314,15 +291,15 @@ function MyContracts() {
         {/* ---------- CONTENT ---------- */}
         {loading ? (
           <SkeletonGrid view={view} />
-        ) : error ? (
+        ) : isLoadingError ? (
           <StateMessage
             icon={<AlertTriangle className="size-7 text-hv-red" />}
             tint="bg-hv-red-soft"
             label="Error"
             title="Couldn't load contracts."
-            body={error}
+            body={error.message}
             action={
-              <button type="button" onClick={fetchContracts} className={btnLine}>
+              <button type="button" onClick={() => refetch()} className={btnLine}>
                 <RefreshCw className="size-4" /> Try again
               </button>
             }
@@ -450,7 +427,7 @@ function MyContracts() {
               <button
                 type="button"
                 disabled={deleting}
-                onClick={handleDeleteTerminated}
+                onClick={() => deleteTerminated()}
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-hv-red px-6 text-[0.9375rem] font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-70"
               >
                 {deleting && <Loader2 className="size-4 animate-spin" />}

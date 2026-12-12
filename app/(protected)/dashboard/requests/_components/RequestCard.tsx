@@ -8,10 +8,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Undo2 } from "lucide-react";
 import { Contract } from "@/types/contract";
+import type { RequestContract } from "@/types/dashboard";
 import { useRequests } from "../_context/RequestsContext";
 import { getContractHref, formatDate, initials, timeAgo } from "@/components/dashboard/contractStatus";
-
-export type RequestContract = Contract & { updatedAt?: string | null };
 
 /** Withdrawing (back to draft) is only possible while the request is out and not yet locked. */
 export function canWithdraw(c: Contract, isOutbox: boolean): boolean {

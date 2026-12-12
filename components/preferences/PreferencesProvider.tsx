@@ -4,75 +4,70 @@
 // <Money> renders "$480" with the original "(₹40,000)" when the currencies differ.
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { deadlinesQuery, overviewQuery, settingsQuery } from "@/lib/queries";
+import type { SettingsData } from "@/types/dashboard";
 import { formatCurrency } from "@/lib/currency";
 import { DEFAULT_PREFERENCES, Preferences, Rates, convert } from "@/lib/preferencesShared";
 import { setDisplayLocale } from "@/components/dashboard/contractStatus";
-
-interface Profile {
-  name: string | null;
-  email: string | null;
-  imageUrl: string | null;
-}
 
 interface PreferencesValue {
   ready: boolean;
   preferences: Preferences;
   rates: Rates | null;
-  profile: Profile | null;
+  profile: SettingsData["profile"];
   /** Save one or more preferences; resolves false if the server rejected it (state is rolled back). */
   update(patch: Partial<Preferences>): Promise<boolean>;
 }
 
+const SETTINGS_KEY = settingsQuery().queryKey;
 const Ctx = createContext<PreferencesValue | null>(null);
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
-  const [ready, setReady] = useState(false);
-  const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
-  const [rates, setRates] = useState<Rates | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        setPreferences(data.preferences ?? DEFAULT_PREFERENCES);
-        setRates(data.rates ?? null);
-        setProfile(data.profile ?? null);
-      })
-      .catch(() => {})
-      .finally(() => !cancelled && setReady(true));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const queryClient = useQueryClient();
+  // isFetched stays true once the first request is over, even if it failed: a later retry must never take
+  // the page (and what's being typed in it) off the screen.
+  const { data, isFetched: ready } = useQuery(settingsQuery());
+  const preferences = data?.preferences ?? DEFAULT_PREFERENCES;
+  const rates = data?.rates ?? null;
+  const profile = data?.profile ?? null;
 
   // Dates formatted with formatDate() follow the chosen locale. Set during render (it's an idempotent
   // module setting) so pages rendered below already use it.
   setDisplayLocale(preferences.locale);
 
-  const update = useCallback(
-    async (patch: Partial<Preferences>) => {
-      const before = preferences;
-      setPreferences({ ...preferences, ...patch });
-      try {
-        const res = await fetch("/api/settings", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(patch),
-        });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        setPreferences(data.preferences);
-        return true;
-      } catch {
-        setPreferences(before);
-        return false;
-      }
+  const { mutateAsync } = useMutation({
+    mutationFn: (patch: Partial<Preferences>) =>
+      api<{ preferences: Preferences }>("/api/settings", { method: "PATCH", body: patch }),
+    // Show the choice straight away; put the old one back if saving fails.
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: SETTINGS_KEY });
+      const before = queryClient.getQueryData(SETTINGS_KEY);
+      if (before) queryClient.setQueryData(SETTINGS_KEY, { ...before, preferences: { ...before.preferences, ...patch } });
+      return { before };
     },
-    [preferences],
+    onError: (_err, _patch, context) => {
+      if (context?.before) queryClient.setQueryData(SETTINGS_KEY, context.before);
+    },
+    onSuccess: (saved, _patch, { before }) => {
+      queryClient.setQueryData(SETTINGS_KEY, { rates: before?.rates ?? null, profile: before?.profile ?? null, preferences: saved.preferences });
+      // The first load had failed: get the rates and profile too.
+      if (!before) void queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+      // The server writes these pages' amounts and dates in the chosen format.
+      void queryClient.invalidateQueries({ queryKey: overviewQuery().queryKey });
+      void queryClient.invalidateQueries({ queryKey: deadlinesQuery().queryKey });
+    },
+  });
+
+  const update = useCallback(
+    (patch: Partial<Preferences>) =>
+      mutateAsync(patch).then(
+        () => true,
+        () => false,
+      ),
+    [mutateAsync],
   );
 
   const value = useMemo(() => ({ ready, preferences, rates, profile, update }), [ready, preferences, rates, profile, update]);

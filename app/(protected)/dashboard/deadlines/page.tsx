@@ -6,46 +6,16 @@
 // "Remind" opens the user's own email app with a ready-made message to the other party.
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { deadlinesQuery } from "@/lib/queries";
+import type { DeadlineItem } from "@/types/dashboard";
 import { useUrlChoice, useUrlSearch } from "@/lib/useUrlState";
 import { AlertTriangle, ArrowUpRight, CalendarCheck2, CreditCard, Flag, Mail, RefreshCw, Search, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { PageShell, StickySide, btnLine, chip, focusRing, pageTitle, tile } from "@/components/contract/ui";
 import { formatDate, initials } from "@/components/dashboard/contractStatus";
-
-interface Item {
-  key: string;
-  kind: "payment" | "deadline";
-  date: string;
-  days: number;
-  label: string;
-  contractTitle: string;
-  company: string;
-  href: string;
-  amount: string | null;
-  value: number;
-  email: string | null;
-}
-
-interface SideContract {
-  _id: string;
-  title: string;
-  company: string;
-  href: string;
-  paid: string;
-  total: string;
-  paidPercent: number;
-  next: string | null;
-}
-
-interface Data {
-  currency: string;
-  locale?: string;
-  items: Item[];
-  contracts: SideContract[];
-  totals: { overdue: string | null; overdueCount: number; dueSoon: string | null; dueSoonCount: number; deadlinesSoon: number };
-}
 
 type Filter = "all" | "payment" | "deadline";
 
@@ -86,7 +56,7 @@ function whenText(days: number): string {
   return `In ${span(days)}`;
 }
 
-function reminderHref(item: Item): string {
+function reminderHref(item: DeadlineItem): string {
   const what =
     item.kind === "payment"
       ? `the payment "${item.label}" (${item.amount}) for "${item.contractTitle}"`
@@ -115,31 +85,11 @@ const SHOW_TO_FILTER = { all: "all", payments: "payment", deadlines: "deadline" 
 const FILTER_TO_SHOW = { all: "all", payment: "payments", deadline: "deadlines" } as const;
 
 function Deadlines() {
-  const [data, setData] = useState<Data | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const { data, isPending: loading, error, refetch } = useQuery(deadlinesQuery());
   const [show, setShow] = useUrlChoice("show", "all", ["all", "payments", "deadlines"] as const);
   const filter: Filter = SHOW_TO_FILTER[show];
   const setFilter = (f: Filter) => setShow(FILTER_TO_SHOW[f]);
   const [query, setQuery] = useUrlSearch("q");
-
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const res = await fetch("/api/deadlines", { cache: "no-store" });
-      if (!res.ok) throw new Error("We couldn't load your deadlines and payments.");
-      setData(await res.json());
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -175,14 +125,14 @@ function Deadlines() {
 
       {loading ? (
         <Skeleton />
-      ) : error || !data || !t ? (
+      ) : !data || !t ? (
         <section className={`${tile} flex flex-col items-center py-10 sm:py-14 text-center`}>
           <div className="grid size-14 place-items-center rounded-full bg-hv-red-soft">
             <AlertTriangle className="size-6 text-hv-red" />
           </div>
           <h2 className="mt-5 text-2xl font-normal tracking-[-0.04em] text-hv-ink">Couldn&apos;t load this page.</h2>
-          <p className="mt-1 text-[15px] text-hv-sub">{error || "Please try again."}</p>
-          <button type="button" onClick={load} className={`${btnLine} mt-6`}>
+          <p className="mt-1 text-[15px] text-hv-sub">{error?.message || "Please try again."}</p>
+          <button type="button" onClick={() => refetch()} className={`${btnLine} mt-6`}>
             <RefreshCw className="size-4" /> Try again
           </button>
         </section>
@@ -371,7 +321,7 @@ function Stat({ label, value, note, noteTone = "text-hv-muted" }: { label: strin
   );
 }
 
-function Ticket({ item }: { item: Item }) {
+function Ticket({ item }: { item: DeadlineItem }) {
   const tone = toneFor(item.days);
   const isPayment = item.kind === "payment";
   const Icon = isPayment ? CreditCard : Flag;

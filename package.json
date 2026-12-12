@@ -12,6 +12,7 @@
   "dependencies": {
     "@clerk/nextjs": "^6.36.5",
     "@google/generative-ai": "^0.24.1",
+    "@tanstack/react-query": "^5.108.7",
     "dotenv": "^16.4.5",
     "html2pdf.js": "^0.14.0",
     "lucide-react": "^0.554.0",
@@ -26,6 +27,8 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@tanstack/eslint-plugin-query": "^5.108.7",
+    "@tanstack/react-query-devtools": "^5.108.7",
     "@types/html2pdf.js": "^0.10.0",
     "@types/node": "^20.19.33",
     "@types/react": "^19",

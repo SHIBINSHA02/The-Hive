@@ -6,7 +6,10 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { versionsOf } from "@/components/contract/versionLabels";
+import { api, contractUrl, messageOf } from "@/lib/api";
+import { useInvalidateContractLists } from "@/lib/queries";
 import { diffText } from "@/lib/contractVersions";
 import type { ContractVersionView, Financial } from "@/types/contract";
 import { useContractRecord } from "./ContractRecordContext";
@@ -17,6 +20,17 @@ type DocumentMode = "changes" | "edit" | "history";
 type Stat = { additions: number; deletions: number } | null;
 /** The move being sent to the server, if any. */
 type Pending = "propose" | "agree" | "reject" | "exit" | null;
+
+type MoveResult = { status?: string; message?: string };
+interface Move {
+  kind: Exclude<Pending, null>;
+  path: string;
+  method: "POST" | "PATCH";
+  body?: unknown;
+  fallback: string;
+  /** What to do once the server has accepted it; the move stays pending until this is done. */
+  done(result: MoveResult): Promise<void> | void;
+}
 
 interface Negotiation {
   isMyTurn: boolean;
@@ -63,7 +77,7 @@ export function NegotiationProvider({ children }: { children: ReactNode }) {
   const [draftContent, setContent] = useState<string | null>(null);
   const [draftFinance, setFinance] = useState<Financial | null>(null);
   const [note, setNote] = useState("");
-  const [pending, setPending] = useState<Pending>(null);
+  const invalidateContractLists = useInvalidateContractLists();
   const [documentMode, setDocumentMode] = useState<DocumentMode | undefined>(undefined);
   const [reopened, setReopened] = useState(0);
 
@@ -93,56 +107,74 @@ export function NegotiationProvider({ children }: { children: ReactNode }) {
     setReopened((n) => n + 1);
   };
 
-  /** Runs one move: marks it pending, calls the API, and shows a failure as a toast. */
-  const move = async (kind: Exclude<Pending, null>, path: string, init: RequestInit, fallback: string, done: (json: { status?: string; message?: string }) => Promise<void> | void) => {
-    setPending(kind);
-    try {
-      const res = await fetch(`/api/contracts/${encodeURIComponent(contractId)}${path}`, {
-        ...init,
-        ...(init.body ? { headers: { "Content-Type": "application/json" } } : {}),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || fallback);
-      await done(json);
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setPending(null);
-    }
-  };
+  /** Runs one move: calls the API, and shows a failure as a toast. */
+  const { mutateAsync, isPending, variables } = useMutation({
+    mutationFn: async ({ path, method, body, fallback, done }: Move) => {
+      const result = await api<MoveResult>(contractUrl(contractId, path), { method, body, fallback });
+      void invalidateContractLists();
+      await done(result);
+    },
+    onError: (err) => showToast("error", messageOf(err)),
+  });
+  const pending: Pending = isPending ? variables.kind : null;
+  const move = (m: Move) => mutateAsync(m).catch(() => {}); // already shown as a toast
 
   const propose = () =>
-    move("propose", "", { method: "PATCH", body: JSON.stringify({ contractContent: content, finance, message: note }) }, "Failed to propose changes", async () => {
-      // Reload to pick up the turn change and cleared agreement flags.
-      await refresh();
-      clearEdits();
-      reopenDocument();
-      showToast("success", "Changes sent. It's now the other party's turn.");
+    move({
+      kind: "propose",
+      path: "",
+      method: "PATCH",
+      body: { contractContent: content, finance, message: note },
+      fallback: "Failed to propose changes",
+      done: async () => {
+        // Reload to pick up the turn change and cleared agreement flags.
+        await refresh();
+        clearEdits();
+        reopenDocument();
+        showToast("success", "Changes sent. It's now the other party's turn.");
+      },
     });
 
   const agree = () =>
-    move("agree", "/agree", { method: "POST" }, "Failed to agree to contract", async ({ status }) => {
-      if (status === "active") {
-        router.push(`/dashboard/mycontracts/onprogress/${encodeURIComponent(contractId)}`);
-        return;
-      }
-      await refresh();
-      clearEdits();
-      showToast("success", "Approved. Waiting for the other party to agree.");
+    move({
+      kind: "agree",
+      path: "/agree",
+      method: "POST",
+      fallback: "Failed to agree to contract",
+      done: async ({ status }) => {
+        if (status === "active") {
+          router.push(`/dashboard/mycontracts/onprogress/${encodeURIComponent(contractId)}`);
+          return;
+        }
+        await refresh();
+        clearEdits();
+        showToast("success", "Approved. Waiting for the other party to agree.");
+      },
     });
 
   const reject = () =>
-    move("reject", "/reject", { method: "POST" }, "Failed to reject proposal", async ({ message }) => {
-      await refresh();
-      clearEdits();
-      reopenDocument();
-      showToast("success", message || "Proposal rejected.");
+    move({
+      kind: "reject",
+      path: "/reject",
+      method: "POST",
+      fallback: "Failed to reject proposal",
+      done: async ({ message }) => {
+        await refresh();
+        clearEdits();
+        reopenDocument();
+        showToast("success", message || "Proposal rejected.");
+      },
     });
 
   const exitDeal = (reason: string) =>
-    move("exit", "/terminate", { method: "POST", body: JSON.stringify({ reason }) }, "Couldn't exit the deal.", () =>
-      router.push(`/dashboard/mycontracts/other/${encodeURIComponent(contractId)}`),
-    );
+    move({
+      kind: "exit",
+      path: "/terminate",
+      method: "POST",
+      body: { reason },
+      fallback: "Couldn't exit the deal.",
+      done: () => router.push(`/dashboard/mycontracts/other/${encodeURIComponent(contractId)}`),
+    });
 
   const discard = () => {
     clearEdits();

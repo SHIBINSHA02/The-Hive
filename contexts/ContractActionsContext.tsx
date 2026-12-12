@@ -4,11 +4,14 @@
 // reports its result in a toast. Negotiating the text has its own context (NegotiationContext).
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import RenewDialog from "@/components/contract/RenewDialog";
 import { getContractHref } from "@/components/dashboard/contractStatus";
-import type { PaymentDetails } from "@/types/contract";
+import { api, contractUrl, messageOf } from "@/lib/api";
+import { contractQuery, conversationQuery, useInvalidateContractLists } from "@/lib/queries";
+import type { Financial, PaymentDetails } from "@/types/contract";
 import { useContractRecord } from "./ContractRecordContext";
 import { createStrictContext } from "./createStrictContext";
 import { useToast } from "./ToastContext";
@@ -34,55 +37,57 @@ interface ContractActions {
 const [Provider, useContractActions] = createStrictContext<ContractActions>("ContractActions");
 export { useContractActions };
 
-const messageOf = (err: unknown, fallback = "Something went wrong.") => (err instanceof Error ? err.message : fallback);
-
 export function ContractActionsProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { showToast } = useToast();
   const { contractId, contract, refresh, patchContract, setFinance } = useContractRecord();
-  const [isSendingInvite, setIsSendingInvite] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const queryClient = useQueryClient();
+  const invalidateContractLists = useInvalidateContractLists();
   const [renewOpen, setRenewOpen] = useState(false);
 
-  /** Calls this contract's API and returns its JSON; throws with the server's message on failure. */
+  /** Changes this contract through its API and has the lists it appears in loaded again. Returns the
+   *  answer; throws with the server's message on failure. */
   const call = useCallback(
-    async (path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, fallback: string) => {
-      const res = await fetch(`/api/contracts/${encodeURIComponent(contractId)}${path}`, {
-        method,
-        ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || fallback);
-      return json;
+    async <T,>(path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, fallback: string) => {
+      const answer = await api<T>(contractUrl(contractId, path), { method, body, fallback });
+      void invalidateContractLists();
+      return answer;
     },
-    [contractId],
+    [contractId, invalidateContractLists],
   );
 
   const email = contract?.partyB_Email?.includes("@") ? contract.partyB_Email : null;
+  const { mutateAsync: invite, isPending: isSendingInvite } = useMutation({
+    mutationFn: (to: string) => call("/invite", "POST", { email: to }, "Failed to send invite"),
+    onSuccess: () => router.push(`/dashboard/mycontracts/negotiate/${encodeURIComponent(contractId)}`),
+    onError: (err) => showToast("error", messageOf(err)),
+  });
   const sendInvite = useCallback(async () => {
     if (!email) return showToast("error", "Add the other party's email in Edit draft first.");
-    setIsSendingInvite(true);
-    try {
-      await call("/invite", "POST", { email }, "Failed to send invite");
-      router.push(`/dashboard/mycontracts/negotiate/${encodeURIComponent(contractId)}`);
-    } catch (err) {
-      showToast("error", messageOf(err));
-    } finally {
-      setIsSendingInvite(false);
-    }
-  }, [call, contractId, email, router, showToast]);
+    await invite(email).catch(() => {}); // already shown as a toast
+  }, [email, invite, showToast]);
 
-  const deleteContract = useCallback(async () => {
-    setIsDeleting(true);
-    try {
-      await call("", "DELETE", undefined, "Couldn't delete the contract.");
+  // A deleted contract leaves the cache when its pages close; sooner would blank the page still on screen.
+  const deleted = useRef(false);
+  useEffect(
+    () => () => {
+      if (!deleted.current) return;
+      queryClient.removeQueries({ queryKey: contractQuery(contractId).queryKey });
+      queryClient.removeQueries({ queryKey: conversationQuery(contractId).queryKey });
+    },
+    [queryClient, contractId],
+  );
+  const { mutateAsync: remove, isPending: isDeleting } = useMutation({
+    mutationFn: () => call("", "DELETE", undefined, "Couldn't delete the contract."),
+    onSuccess: () => {
+      deleted.current = true;
       router.push("/dashboard/mycontracts");
-    } catch (err) {
-      showToast("error", messageOf(err));
-    } finally {
-      setIsDeleting(false);
-    }
-  }, [call, router, showToast]);
+    },
+    onError: (err) => showToast("error", messageOf(err)),
+  });
+  const deleteContract = useCallback(async () => {
+    await remove().catch(() => {}); // already shown as a toast
+  }, [remove]);
 
   // Show the new logo straight away, then save it; put the old one back if that fails.
   const currentLogo = contract?.companyLogoUrl;
@@ -101,7 +106,7 @@ export function ContractActionsProvider({ children }: { children: ReactNode }) {
 
   const payMilestone = useCallback(
     async (milestoneIndex: number, details: PaymentDetails) => {
-      setFinance(await call("/finance/pay", "POST", { milestoneIndex, ...details }, "Couldn't record the payment."));
+      setFinance(await call<Financial>("/finance/pay", "POST", { milestoneIndex, ...details }, "Couldn't record the payment."));
       showToast("success", "Payment recorded.");
     },
     [call, setFinance, showToast],

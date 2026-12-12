@@ -10,6 +10,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -36,6 +37,8 @@ import { Money } from "@/components/preferences/PreferencesProvider";
 import { formatDate, getStage, getStatusLabel } from "@/components/dashboard/contractStatus";
 import { getContractTemplate, isValidContractType } from "@/lib/contract-templates/registry";
 import { useContractRecord } from "@/contexts/ContractRecordContext";
+import { api, contractUrl, messageOf } from "@/lib/api";
+import { useInvalidateContractLists } from "@/lib/queries";
 import { useToast } from "@/contexts/ToastContext";
 import { useUrlChoice } from "@/lib/useUrlState";
 import { ContractPaper, PaperProvider, sentenceCase } from "./ContractPaper";
@@ -115,7 +118,6 @@ function DocumentPage() {
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [editView, setEditView] = useState<"edit" | "changes">("edit");
-  const [sending, setSending] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const dirty = editing && draft !== content;
   const draftStat = useMemo(() => (dirty ? diffText(content, draft) : null), [dirty, content, draft]);
@@ -162,26 +164,25 @@ function DocumentPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const sendProposal = async () => {
-    if (!dirty) return;
-    setSending(true);
-    try {
-      const res = await fetch(`/api/contracts/${contractId}`, {
+  const invalidateContractLists = useInvalidateContractLists();
+  const { mutate: propose, isPending: sending } = useMutation({
+    mutationFn: async () => {
+      await api(contractUrl(contractId), {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contractContent: draft, message: note.trim() || undefined }),
+        body: { contractContent: draft, message: note.trim() || undefined },
+        fallback: "Couldn't send your changes.",
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't send your changes.");
       // Keep the AI search index in step with the new text; nothing waits on it.
-      fetch(`/api/contracts/${contractId}/reembed`, { method: "POST" }).catch(() => {});
+      fetch(contractUrl(contractId, "/reembed"), { method: "POST" }).catch(() => {});
+      void invalidateContractLists();
       stopEditing();
       await refresh();
-      showToast("success", `Changes sent. It's now ${other}'s turn.`);
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Couldn't send your changes.");
-    } finally {
-      setSending(false);
-    }
+    },
+    onSuccess: () => showToast("success", `Changes sent. It's now ${other}'s turn.`),
+    onError: (err) => showToast("error", messageOf(err)),
+  });
+  const sendProposal = () => {
+    if (dirty) propose();
   };
   const doc = useMemo(() => parseContract(content), [content]);
   // Template-made contracts have CAPS section headings; anything else is shown as markdown.

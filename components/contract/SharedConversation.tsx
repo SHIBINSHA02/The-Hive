@@ -1,29 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Send, MessageSquare } from "lucide-react";
 import { PageShell, btnInk, btnLine, chip, fillMin, focusRing, pageTitle, BackLink } from "./ui";
 import { useContractRecord } from "@/contexts/ContractRecordContext";
-import type { ConversationType, ConversationThread } from "@/types/conversation";
+import { api, contractUrl } from "@/lib/api";
+import { conversationQuery } from "@/lib/queries";
+import type { ConversationThread } from "@/types/conversation";
+import type { ConversationData } from "@/types/dashboard";
 
 export default function ContractConversationPage() {
   const { contractId, contract, contractHref: backPath } = useContractRecord();
   const contractTitle = contract?.contractTitle;
 
-  const [conversation, setConversation] = useState<ConversationType | null>(null);
-  const [viewerInfo, setViewerInfo] = useState<{ role: string; senderProfileId: string } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { data: conversation, isPending: loading, error: loadError } = useQuery(conversationQuery(contractId));
+  // The thread you picked; until then, the first one.
+  const [pickedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const selectedThreadId = pickedThreadId ?? conversation?.threads?.[0]?._id ?? null;
   const [newSubject, setNewSubject] = useState("");
   const [showNewThread, setShowNewThread] = useState(false);
   const [replyMessage, setReplyMessage] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
   // For real-time "Undo" button visibility updates
-  const [, setTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const interval = setInterval(() => setTick(t => t + 1), 30000); 
+    const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
   }, []);
 
@@ -31,124 +34,51 @@ export default function ContractConversationPage() {
     (t) => t._id === selectedThreadId
   ) ?? null;
 
-  const fetchConversation = async () => {
-    try {
-      const res = await fetch(`/api/contracts/${contractId}/conversation`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.details || errJson.error || "Failed to load conversation");
-      }
-      const data = await res.json();
-      setConversation(data);
-      setViewerInfo({
-        role: data.viewerRole,
-        senderProfileId: data.viewerProfileId
-      });
-      if (data.threads?.length && !selectedThreadId)
-        setSelectedThreadId(data.threads[0]._id);
-    } catch (e) {
-      if (e instanceof Error) {
-        setError(e.message);
-      } else {
-        setError("Something went wrong loading conversation");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Starting a thread, sending and undoing all answer with the whole updated conversation.
+  const { mutate: change, isPending: submitting, error: changeError } = useMutation({
+    mutationFn: async ({ path, method, body, fallback }: { path: string; method: "POST" | "DELETE"; body?: unknown; fallback: string }) => {
+      // A refresh already on its way would bring back the conversation without this change.
+      await queryClient.cancelQueries({ queryKey: conversationQuery(contractId).queryKey });
+      return api<ConversationData>(contractUrl(contractId, `/conversation/threads${path}`), { method, body, fallback });
+    },
+    // Merged: these answers may leave out who is viewing.
+    onSuccess: (data) => {
+      queryClient.setQueryData(conversationQuery(contractId).queryKey, (prev) => ({ ...prev, ...data }));
+    },
+  });
+  const error = changeError?.message ?? (conversation ? "" : (loadError?.message ?? ""));
 
-  useEffect(() => {
-    if (!contractId) return;
-    fetchConversation();
-  }, [contractId]);
-
-  const handleCreateThread = async (e: React.FormEvent) => {
+  const handleCreateThread = (e: React.FormEvent) => {
     e.preventDefault();
     const subject = newSubject.trim();
     if (!subject || submitting) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/contracts/${contractId}/conversation/threads`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject }),
-      });
-      if (!res.ok) throw new Error("Failed to create thread");
-      const data = await res.json();
-      setConversation(data);
-      setViewerInfo({
-        role: data.viewerRole,
-        senderProfileId: data.viewerProfileId
-      });
-      const newThread = data.threads?.find((t: ConversationThread) => t.subject === subject);
-      if (newThread) setSelectedThreadId(newThread._id);
-      setNewSubject("");
-      setShowNewThread(false);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create thread");
-    } finally {
-      setSubmitting(false);
-    }
+    change(
+      { path: "", method: "POST", body: { subject }, fallback: "Failed to create thread" },
+      {
+        onSuccess: (data) => {
+          const newThread = data.threads?.find((t) => t.subject === subject);
+          if (newThread) setSelectedThreadId(newThread._id);
+          setNewSubject("");
+          setShowNewThread(false);
+        },
+      },
+    );
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
+  const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    const msg = replyMessage.trim();
-    if (!msg || !selectedThreadId || submitting) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch(
-        `/api/contracts/${contractId}/conversation/threads/${selectedThreadId}/messages`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: msg }),
-        }
-      );
-      if (!res.ok) throw new Error("Failed to send message");
-      const data = await res.json();
-      setConversation(data);
-      setViewerInfo({
-        role: data.viewerRole,
-        senderProfileId: data.viewerProfileId
-      });
-      setReplyMessage("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to send message");
-    } finally {
-      setSubmitting(false);
-    }
+    const message = replyMessage.trim();
+    if (!message || !selectedThreadId || submitting) return;
+    change(
+      { path: `/${selectedThreadId}/messages`, method: "POST", body: { message }, fallback: "Failed to send message" },
+      { onSuccess: () => setReplyMessage("") },
+    );
   };
 
-  const handleUndoMessage = async (messageId: string) => {
+  const handleUndoMessage = (messageId: string) => {
     if (!selectedThreadId || submitting) return;
     if (!confirm("Are you sure you want to undo this message?")) return;
-    
-    setSubmitting(true);
-    try {
-      const res = await fetch(
-        `/api/contracts/${contractId}/conversation/threads/${selectedThreadId}/messages/${messageId}`,
-        {
-          method: "DELETE",
-        }
-      );
-      if (!res.ok) {
-        const errJson = await res.json();
-        throw new Error(errJson.error || "Failed to undo message");
-      }
-      const data = await res.json();
-      setConversation(data);
-      setViewerInfo({
-        role: data.viewerRole,
-        senderProfileId: data.viewerProfileId
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to undo message");
-    } finally {
-      setSubmitting(false);
-    }
+    change({ path: `/${selectedThreadId}/messages/${messageId}`, method: "DELETE", fallback: "Failed to undo message" });
   };
 
   const formatTime = (dateStr?: string) => {
@@ -162,11 +92,11 @@ export default function ContractConversationPage() {
   };
 
   type Message = NonNullable<ConversationThread["messages"]>[number];
-  const isMine = (msg: Message) => !!viewerInfo && msg.senderId === viewerInfo.senderProfileId;
+  const isMine = (msg: Message) => !!conversation?.viewerProfileId && msg.senderId === conversation.viewerProfileId;
 
   const canUndo = (msg: Message) => {
     if (!msg.createdAt || !isMine(msg)) return false;
-    const diff = Date.now() - new Date(msg.createdAt).getTime();
+    const diff = now - new Date(msg.createdAt).getTime();
     return diff < 120 * 1000; // 2 minutes
   };
 

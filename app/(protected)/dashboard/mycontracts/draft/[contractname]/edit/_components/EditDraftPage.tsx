@@ -6,6 +6,7 @@
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -18,6 +19,8 @@ import { inputClass } from "@/components/contract/FormField";
 import { SUPPORTED_CURRENCIES, getCurrencySymbol } from "@/lib/currency";
 import type { Contract, Financial } from "@/types/contract";
 import { useContractRecord, useLoadedContract } from "@/contexts/ContractRecordContext";
+import { api, contractUrl, messageOf } from "@/lib/api";
+import { useInvalidateContractLists } from "@/lib/queries";
 import { useToast } from "@/contexts/ToastContext";
 import DocumentEditor from "@/components/contract/DocumentEditor";
 
@@ -149,7 +152,7 @@ function DraftEditor() {
   const contract = useLoadedContract();
   const { contractId, contractHref: backHref, finance, refresh } = useContractRecord();
 
-  const [saving, setSaving] = useState(false);
+  const invalidateContractLists = useInvalidateContractLists();
   const [triedSave, setTriedSave] = useState(false);
   // Template contracts open as the laid-out document ("document"); "write" is the plain text box.
   const [viewChoice, setView] = useState<"document" | "write" | "preview">("document");
@@ -251,18 +254,11 @@ function DraftEditor() {
   const total = num(money.totalAmount);
   const fmt = (n: number) => `${symbol}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
-  const handleSave = async () => {
-    setTriedSave(true);
-    if (Object.keys(errors).length > 0) {
-      showToast("error", "Fix the highlighted fields first.");
-      return;
-    }
-    try {
-      setSaving(true);
-      const res = await fetch(`/api/contracts/${contractId}`, {
+  const save = useMutation({
+    mutationFn: async () => {
+      await api(contractUrl(contractId), {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: {
           ...details,
           // Not edited here: sent back unchanged.
           keypoints: contract.keypoints || [],
@@ -272,22 +268,28 @@ function DraftEditor() {
             currency: money.currency,
             milestones: money.milestones.map((x) => ({ ...x, amount: num(x.amount) })),
           },
-        }),
+        },
+        fallback: "We couldn't save your changes.",
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "We couldn't save your changes.");
-      }
       // Keep the AI search index in step with the new text; nothing waits on it.
-      fetch(`/api/contracts/${contractId}/reembed`, { method: "POST" }).catch(() => {});
+      fetch(contractUrl(contractId, "/reembed"), { method: "POST" }).catch(() => {});
+      void invalidateContractLists();
       setInitial(JSON.stringify({ d: details, m: money }));
       // The draft's other pages show the same shared contract: bring it up to date before going back.
       await refresh();
-      router.push(backHref);
-    } catch (err: unknown) {
-      showToast("error", err instanceof Error ? err.message : "We couldn't save your changes.");
-      setSaving(false);
+    },
+    onSuccess: () => router.push(backHref),
+    onError: (err) => showToast("error", messageOf(err)),
+  });
+  const saving = save.isPending || save.isSuccess; // stays on while the next page opens
+
+  const handleSave = () => {
+    setTriedSave(true);
+    if (Object.keys(errors).length > 0) {
+      showToast("error", "Fix the highlighted fields first.");
+      return;
     }
+    save.mutate();
   };
 
   const showErr = (k: keyof Details) => (triedSave ? errors[k] : undefined);

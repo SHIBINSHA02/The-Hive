@@ -6,6 +6,7 @@
 
 import Sidebar from "@/components/Sidebar";
 import BottomNav from "@/components/BottomNav";
+import { QueryProvider } from "@/components/QueryProvider";
 import { PreferencesProvider } from "@/components/preferences/PreferencesProvider";
 import { DashboardShellProvider, useDashboardShell } from "@/contexts/DashboardShellContext";
 import { ToastProvider } from "@/contexts/ToastContext";
@@ -14,11 +15,13 @@ import { usePathname } from "next/navigation";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <DashboardShellProvider>
-      <ToastProvider>
-        <Shell>{children}</Shell>
-      </ToastProvider>
-    </DashboardShellProvider>
+    <QueryProvider>
+      <DashboardShellProvider>
+        <ToastProvider>
+          <Shell>{children}</Shell>
+        </ToastProvider>
+      </DashboardShellProvider>
+    </QueryProvider>
   );
 }
 

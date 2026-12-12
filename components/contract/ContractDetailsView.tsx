@@ -22,7 +22,8 @@ import { useContractActions } from "@/contexts/ContractActionsContext";
 import { useOptionalNegotiation } from "@/contexts/NegotiationContext";
 import { useContractStanding } from "@/contexts/useContractStanding";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
-import type { ConversationType } from "@/types/conversation";
+import { useQuery } from "@tanstack/react-query";
+import { conversationQuery } from "@/lib/queries";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -166,7 +167,7 @@ function ContractDetails({ actions = [], topContent, documentTabContent }: Contr
   const negotiation = useOptionalNegotiation();
   const isEditing = !!negotiation?.isMyTurn;
   const hasDocTab = !!documentTabContent;
-  const [conversationPreview, setConversationPreview] = useState<ConversationType | null>(null);
+  const { data: conversationPreview } = useQuery(conversationQuery(contractId));
   // The open tab lives in the URL (?tab=payments), so it survives reloads, works with Back and can be shared.
   // The default tab (Overview; Document while editing) keeps a clean URL.
   // An active contract with close-out actions gets a "Close out" tab (payments, then completion).
@@ -235,15 +236,6 @@ function ContractDetails({ actions = [], topContent, documentTabContent }: Contr
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [anyOverlay]);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetch(`/api/contracts/${contractId}/conversation`, { cache: "no-store", signal: ctrl.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((conv) => conv && setConversationPreview(conv))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [contractId]);
 
   const handleSendMessage = async (text?: string) => {
     const userMsg = (text ?? chatInput).trim();

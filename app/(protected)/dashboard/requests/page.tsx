@@ -7,7 +7,8 @@
 import { Suspense, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Inbox, Loader2, Plus, RefreshCw, Search, Send, X } from "lucide-react";
-import RequestCard, { RequestContract, isMyTurn } from "./_components/RequestCard";
+import RequestCard, { isMyTurn } from "./_components/RequestCard";
+import type { RequestContract } from "@/types/dashboard";
 import { RequestsProvider, useRequests, type RequestsTab } from "./_context/RequestsContext";
 import { hiveFontVars } from "@/app/(landing)/_site/fonts";
 

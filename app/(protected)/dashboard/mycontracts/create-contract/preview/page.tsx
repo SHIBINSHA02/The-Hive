@@ -16,6 +16,8 @@ import { parseContract } from "@/components/contract/parseContract";
 import { LogoUpload, focusRing } from "@/components/contract/ui";
 import { initials } from "@/components/dashboard/contractStatus";
 import { formatCurrency } from "@/lib/currency";
+import { api, messageOf } from "@/lib/api";
+import { useInvalidateContractLists } from "@/lib/queries";
 import { useToast } from "@/contexts/ToastContext";
 import { useContract } from "../_context/ContractContext";
 import { builderHref, fieldHref, useStepStatus } from "../_components/useStepStatus";
@@ -35,6 +37,7 @@ export default function ReviewPage() {
   const { showToast } = useToast();
   const { contractType: type, template, formData, selectedClauses, resetForm, updateField } = useContract();
   const { missing, steps } = useStepStatus();
+  const invalidateContractLists = useInvalidateContractLists();
 
   const [busy, setBusy] = useState<null | "save" | "pdf">(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -42,6 +45,8 @@ export default function ReviewPage() {
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [refId, setRefId] = useState("");
 
+  // After mount: a random value would differ between the server's render and the browser's.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setRefId(Math.random().toString(36).slice(2, 8).toUpperCase()), []);
 
   const text = useMemo(
@@ -87,20 +92,17 @@ export default function ReviewPage() {
   const handleSave = async () => {
     setBusy("save");
     try {
-      const response = await fetch("/api/contract/save", {
+      await api("/api/contract/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contractType: type, formData, selectedClauses }),
+        body: { contractType: type, formData, selectedClauses },
+        fallback: "Couldn't save the contract.",
       });
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Couldn't save the contract.");
-      }
+      void invalidateContractLists();
       resetForm();
       router.push("/dashboard/mycontracts?status=created");
     } catch (error) {
       console.error(error);
-      showToast("error", error instanceof Error ? error.message : "Couldn't save the contract.");
+      showToast("error", messageOf(error));
       setBusy(null);
     }
   };

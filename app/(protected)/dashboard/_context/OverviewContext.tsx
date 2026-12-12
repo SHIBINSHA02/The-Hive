@@ -2,23 +2,18 @@
 // Everything the Overview page shows, from one request to /api/overview.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createStrictContext } from "@/contexts/createStrictContext";
-
-interface OverviewData {
-  fullName: string | null;
-  attention: { key: string; title: string; company: string; reason: string; href: string }[];
-  upcoming: { key: string; date: string; title: string; detail: string; href: string }[];
-  ratesDate?: string | null;
-  money: { currency: string; contracts: number; total: string; paid: string; outstanding: string; outstandingShort: string; paidPercent: number }[];
-  stages: { key: string; label: string; count: number }[];
-  recent: { _id: string; title: string; company: string; status: string; updatedAt: string | null; href: string }[];
-}
+import { overviewQuery } from "@/lib/queries";
+import type { OverviewData } from "@/types/dashboard";
 
 interface OverviewValue {
   data: OverviewData | null;
   totalContracts: number;
+  /** Nothing to show yet; later refreshes happen in the background. */
   loading: boolean;
+  /** Set only when there is nothing to show. */
   error: string;
   reload(): void;
 }
@@ -27,29 +22,17 @@ const [Provider, useOverview] = createStrictContext<OverviewValue>("Overview");
 export { useOverview };
 
 export function OverviewProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<OverviewData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const { data = null, isPending: loading, isLoadingError, error, refetch } = useQuery(overviewQuery());
 
-  const reload = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const res = await fetch("/api/overview");
-      if (!res.ok) throw new Error("We couldn't load your overview.");
-      setData(await res.json());
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
-
-  const totalContracts = data?.stages.reduce((n, s) => n + s.count, 0) ?? 0;
-  const value = useMemo(() => ({ data, totalContracts, loading, error, reload }), [data, totalContracts, loading, error, reload]);
+  const value = useMemo(
+    () => ({
+      data,
+      totalContracts: data?.stages.reduce((n, s) => n + s.count, 0) ?? 0,
+      loading,
+      error: isLoadingError ? error.message : "",
+      reload: () => void refetch(),
+    }),
+    [data, loading, isLoadingError, error, refetch],
+  );
   return <Provider value={value}>{children}</Provider>;
 }

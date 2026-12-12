@@ -8,15 +8,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, usePathname } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { messageOf } from "@/lib/api";
+import { contractQuery } from "@/lib/queries";
 import type { Contract, Financial } from "@/types/contract";
+import type { UserRoles } from "@/types/dashboard";
 import { createStrictContext } from "./createStrictContext";
-
-export interface UserRoles {
-  isClient: boolean;
-  isContractor: boolean;
-  isOwner: boolean;
-  isPartyB: boolean;
-}
 
 interface ContractRecord {
   contractId: string;
@@ -60,9 +57,12 @@ export function ContractRecordProvider({ children }: { children: ReactNode }) {
 
 function RecordProvider({ contractId, children }: { contractId: string; children: ReactNode }) {
   const pathname = usePathname();
-  const [contract, setContract] = useState<Contract | null>(null);
-  const [finance, setFinance] = useState<Financial | null>(null);
-  const [userRoles, setUserRoles] = useState<UserRoles | null>(null);
+  const queryClient = useQueryClient();
+  // Only `refresh` below loads it (the query is disabled), so the text never changes under someone editing it.
+  const { data, refetch } = useQuery(contractQuery(contractId));
+  const contract = data?.contract ?? null;
+  const finance = data?.finance ?? null;
+  const userRoles = data?.userRoles ?? null;
   const [failure, setFailure] = useState<{ page: string; message: string } | null>(null);
   // The page the data was last loaded for.
   const [freshFor, setFreshFor] = useState<string | null>(null);
@@ -70,32 +70,38 @@ function RecordProvider({ contractId, children }: { contractId: string; children
 
   const refresh = useCallback(async () => {
     const request = ++latestRequest.current;
-    // An older answer arriving late must not replace a newer one.
-    const isLatest = () => request === latestRequest.current;
-    try {
-      const res = await fetch(`/api/contracts/${encodeURIComponent(contractId)}`, { cache: "no-store" });
-      if (!res.ok) throw new Error("We couldn't load this contract.");
-      const json = await res.json();
-      if (isLatest()) {
-        setContract(json.contract);
-        setFinance(json.finance ?? null);
-        setUserRoles(json.userRoles ?? null);
+    const result = await refetch();
+    // An older answer arriving late must not count as this page's.
+    if (request === latestRequest.current) {
+      if (result.isSuccess) {
         setFailure(null);
         setFreshFor(pathname);
+      } else {
+        setFailure({ page: pathname, message: messageOf(result.error) });
       }
-      return json.contract as Contract;
-    } catch (err) {
-      if (isLatest()) setFailure({ page: pathname, message: err instanceof Error ? err.message : "Something went wrong." });
-      return null;
     }
-  }, [contractId, pathname]);
+    return result.isSuccess ? result.data.contract : null;
+  }, [refetch, pathname]);
 
   // Runs on the first page, and again whenever another page of this contract is opened.
   useEffect(() => {
+    // Sets state only once the server has answered, not during the effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
   }, [refresh]);
 
-  const patchContract = useCallback((patch: Partial<Contract>) => setContract((prev) => (prev ? { ...prev, ...patch } : prev)), []);
+  const patchContract = useCallback(
+    (patch: Partial<Contract>) => {
+      queryClient.setQueryData(contractQuery(contractId).queryKey, (prev) => prev && { ...prev, contract: { ...prev.contract, ...patch } });
+    },
+    [queryClient, contractId],
+  );
+  const setFinance = useCallback(
+    (next: Financial | null) => {
+      queryClient.setQueryData(contractQuery(contractId).queryKey, (prev) => prev && { ...prev, finance: next });
+    },
+    [queryClient, contractId],
+  );
 
   // "/dashboard/mycontracts/<stage>/<id>" without the sub-page.
   const contractHref = pathname.split("/").slice(0, 5).join("/");
@@ -117,7 +123,7 @@ function RecordProvider({ contractId, children }: { contractId: string; children
       patchContract,
       setFinance,
     }),
-    [contractId, contractHref, contract, finance, userRoles, error, isFresh, refresh, patchContract],
+    [contractId, contractHref, contract, finance, userRoles, error, isFresh, refresh, patchContract, setFinance],
   );
   return <Provider value={value}>{children}</Provider>;
 }

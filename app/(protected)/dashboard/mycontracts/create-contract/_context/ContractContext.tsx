@@ -1,6 +1,9 @@
 "use client";
 
 import { createContext, useContext, useState, ReactNode, useCallback, useMemo, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { meQuery } from "@/lib/queries";
+import type { UserProfile } from "@/types/dashboard";
 import { 
   getContractTemplate, 
   type ContractType,
@@ -12,13 +15,6 @@ import {
 // ============================================
 
 type PlaceholderValueMap = Record<string, string>;
-
-/** What /api/me returns, as far as the auto-fill needs it. */
-type UserProfile = {
-  user: { email?: string };
-  clientProfile?: { name?: string } | null;
-  contractorProfile?: { name?: string } | null;
-};
 
 type CreatorRole = 'client' | 'contractor' | null;
 
@@ -87,6 +83,8 @@ export function ContractProvider({
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [creatorRole, setRole] = useState<CreatorRole>(null);
 
+  const queryClient = useQueryClient();
+
   // --- PERSISTENCE LOGIC START ---
 
   // 1. Load data from LocalStorage on mount
@@ -120,20 +118,16 @@ export function ContractProvider({
 
       // Fetch user profile for auto-fill
       try {
-        const res = await fetch("/api/me");
-        if (res.ok) {
-          const profileData: UserProfile = await res.json();
-          profile = profileData;
-          setUserProfile(profileData);
-          
-          // Determine initial creator role based on available profiles
-          if (profileData.contractorProfile) {
-            role = 'contractor';
-          } else if (profileData.clientProfile) {
-            role = 'client';
-          }
-          setRole(role);
+        profile = await queryClient.fetchQuery(meQuery());
+        setUserProfile(profile);
+
+        // Determine initial creator role based on available profiles
+        if (profile.contractorProfile) {
+          role = 'contractor';
+        } else if (profile.clientProfile) {
+          role = 'client';
         }
+        setRole(role);
       } catch (err) {
         console.error("Failed to fetch user profile for auto-fill", err);
       }
@@ -145,7 +139,7 @@ export function ContractProvider({
     }
 
     loadData();
-  }, [contractType, template]);
+  }, [contractType, template, queryClient]);
 
   // 2. Save data to LocalStorage whenever it changes
   useEffect(() => {

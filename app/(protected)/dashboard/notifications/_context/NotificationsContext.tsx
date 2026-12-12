@@ -3,9 +3,12 @@
 // you're on.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createStrictContext } from "@/contexts/createStrictContext";
 import { useToast } from "@/contexts/ToastContext";
+import { api } from "@/lib/api";
+import { notificationsQuery } from "@/lib/queries";
 import type { Notification, NotificationType } from "@/types/notification";
 
 export type NotificationFilter = "all" | "unread" | NotificationType;
@@ -15,8 +18,8 @@ interface NotificationsValue {
   loading: boolean;
   error: string;
   reload(): void;
-  markRead(id: string): Promise<void>;
-  markAllRead(): Promise<void>;
+  markRead(id: string): void;
+  markAllRead(): void;
   markingAll: boolean;
 
   filter: NotificationFilter;
@@ -53,67 +56,67 @@ function usePageSize() {
   return xl ? 15 : 10;
 }
 
+const NONE: Notification[] = [];
+const LIST_KEY = notificationsQuery().queryKey;
+const READ_KEY = ["notifications", "read"];
+
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { showToast } = useToast();
-  const [items, setItems] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [markingAll, setMarkingAll] = useState(false);
+  const queryClient = useQueryClient();
+  const { data: items = NONE, isPending: loading, isLoadingError, error, refetch } = useQuery(notificationsQuery());
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = usePageSize();
 
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const res = await fetch("/api/notifications");
-      if (!res.ok) throw new Error("We couldn't load your notifications.");
-      const data = await res.json();
-      setItems(Array.isArray(data) ? data : []);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Marking as read shows straight away, and is put back if saving fails.
+  const setRead = (isRead: boolean, matches: (n: Notification) => boolean) =>
+    queryClient.setQueryData(LIST_KEY, (prev) => prev?.map((n) => (matches(n) ? { ...n, isRead } : n)));
+  // Only the last of several changes reloads the list, so an early answer can't undo a later click.
+  const reloadWhenDone = () => {
+    if (queryClient.isMutating({ mutationKey: READ_KEY }) === 1) void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+  };
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const markRead = async (id: string) => {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-    try {
-      const res = await fetch("/api/notifications", {
+  const { mutate: markRead } = useMutation({
+    mutationKey: READ_KEY,
+    mutationFn: (id: string) =>
+      api("/api/notifications", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notificationId: id, isRead: true }),
+        body: { notificationId: id, isRead: true },
         keepalive: true, // still completes when the click navigates away
-      });
-      if (!res.ok) throw new Error();
-    } catch {
-      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: false } : n)));
+      }),
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: LIST_KEY });
+      setRead(true, (n) => n.id === id);
+    },
+    onError: (_err, id) => {
+      setRead(false, (n) => n.id === id);
       showToast("error", "Couldn't mark that as read.");
-    }
-  };
+    },
+    onSettled: reloadWhenDone,
+  });
 
-  const markAllRead = async () => {
-    setMarkingAll(true);
-    const before = items;
-    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    try {
-      const res = await fetch("/api/notifications/mark-all-read", { method: "POST" });
-      if (!res.ok) throw new Error();
-      showToast("success", "All notifications marked as read.");
-    } catch {
-      setItems(before);
+  const { mutate: markAllRead, isPending: markingAll } = useMutation({
+    mutationKey: READ_KEY,
+    mutationFn: () => api("/api/notifications/mark-all-read", { method: "POST" }),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: LIST_KEY });
+      const unread = new Set(
+        queryClient
+          .getQueryData(LIST_KEY)
+          ?.filter((n) => !n.isRead)
+          .map((n) => n.id),
+      );
+      setRead(true, () => true);
+      return { unread };
+    },
+    onSuccess: () => showToast("success", "All notifications marked as read."),
+    onError: (_err, _vars, before) => {
+      setRead(false, (n) => !!before?.unread.has(n.id));
       showToast("error", "Couldn't mark everything as read.");
-    } finally {
-      setMarkingAll(false);
-    }
-  };
+    },
+    onSettled: reloadWhenDone,
+  });
 
   const counts = useMemo(() => {
     const c: Record<NotificationFilter, number> = { all: items.length, unread: 0, request: 0, alert: 0, payment: 0, update: 0 };
@@ -139,10 +142,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       value={{
         items,
         loading,
-        error,
-        reload: load,
+        error: isLoadingError ? error.message : "",
+        reload: () => void refetch(),
         markRead,
-        markAllRead,
+        markAllRead: () => markAllRead(),
         markingAll,
         filter,
         setFilter: (f) => {
