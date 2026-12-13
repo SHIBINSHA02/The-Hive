@@ -91,6 +91,12 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
 
 
 
+  // New contracts link only the creator's side (see /api/contract/save). The unlinked side belongs to
+  // whichever of the two parties isn't on the linked one.
+  const isParty = Boolean(isOwner || isPartyB);
+  const onClientSide = Boolean(isClient || (isParty && !isContractor && contract.contractor && !contract.client));
+  const onContractorSide = Boolean(isContractor || (isParty && !isClient && contract.client && !contract.contractor));
+
   // Drafts belong to their owner alone, even when the other party's email is already filled in
   // (e.g. a renewal saved as a draft).
   if (!isOwner && (contract as { contractStatus?: string }).contractStatus === "draft") return null;
@@ -119,11 +125,9 @@ export async function getContractAndRole(contractId: string, clerkId: string) {
     contract,
     role,
     senderProfileId,
-    clientProfileId: contract.client?._id?.toString() || "",
-    contractorProfileId: contract.contractor?._id?.toString() || "",
     userRoles: {
-      isClient,
-      isContractor,
+      isClient: onClientSide,
+      isContractor: onContractorSide,
       isOwner,
       isPartyB
     }

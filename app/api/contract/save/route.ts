@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { v4 as uuidv4 } from "uuid";
 
 // 1. Import your Models and Logic
 import Contract from "@/db/models/Contract";
@@ -88,7 +87,7 @@ export async function POST(req: NextRequest) {
     // 7. Create the Contract Document
     const newContract = await Contract.create({
       ownerId: userId,
-      contractId: uuidv4(), 
+      contractId: crypto.randomUUID(), 
 
       // Basic Info
       contractTitle: formData.AGREEMENT_TITLE,
@@ -167,7 +166,7 @@ export async function POST(req: NextRequest) {
 
       // Create the Financial ledger in the database
       await Financial.create({
-        financialId: uuidv4(),
+        financialId: crypto.randomUUID(),
         contract: newContract._id,
         ...ownSide,
         totalAmount: paymentAmount,

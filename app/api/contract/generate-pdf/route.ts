@@ -45,8 +45,7 @@ export async function GET(req: NextRequest) {
     // We cast to `any` defensively because seed data might have a different shape
     return NextResponse.json({
       fullText: (contract as any).contractContent || "",
-      title: (contract as any).contractTitle || "Legal Agreement",
-      generatedAt: (contract as any).createdAt || new Date().toISOString()
+      title: (contract as any).contractTitle || "Legal Agreement"
     });
 
   } catch (error: any) {

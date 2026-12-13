@@ -6,7 +6,7 @@
 //     ▲                 │  │                          │
 //     └────withdraw─────┘  └───────approve (both)─────┴──▶ active ──complete (both)──▶ completed
 //                 exit deal ──▶ terminated ◀──terminate (both)── active
-//   (legacy: in_negotiation ──lock──▶ locked ──sign──▶ active)
+//   (legacy: old contracts may still be "locked"; nothing sets that status any more)
 //
 // completed / terminated are CLOSED: read-only and never reopened. Renewing (owner; from active,
 // completed or terminated) creates a NEW contract linked to the old one (renewedFrom / renewedTo).
@@ -25,8 +25,6 @@ export type LifecycleAction =
   | "propose"
   | "approve"
   | "reject"
-  | "lock"
-  | "sign"
   | "end_negotiation"
   | "request_termination"
   | "request_completion"
@@ -82,8 +80,6 @@ const RULES: Record<LifecycleAction, { from: ContractStatus[]; who: Side | "eith
   propose: { from: ["sent_for_review", "in_negotiation"], who: "either", label: "propose changes" },
   approve: { from: ["sent_for_review", "in_negotiation"], who: "either", label: "approve it" },
   reject: { from: ["sent_for_review", "in_negotiation", "locked"], who: "either", label: "reject it" },
-  lock: { from: ["sent_for_review", "in_negotiation"], who: "owner", label: "lock it" },
-  sign: { from: ["locked"], who: "partyB", label: "sign it" },
   end_negotiation: { from: ["sent_for_review", "in_negotiation", "locked"], who: "either", label: "exit the deal" },
   request_termination: { from: ["active"], who: "either", label: "end it" },
   request_completion: { from: ["active"], who: "either", label: "mark it complete" },

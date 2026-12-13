@@ -75,7 +75,3 @@ export const clauseCatalog: ClauseCatalogEntry[] = [
     fields: fieldsOf("assignment"),
   },
 ];
-
-export function catalogEntry(id: string): ClauseCatalogEntry | undefined {
-  return clauseCatalog.find((c) => c.id === id);
-}

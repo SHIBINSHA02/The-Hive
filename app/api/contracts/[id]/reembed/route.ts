@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { connectDB } from "@/db/index";
+import { connectDB } from "@/lib/db";
 import Contract from "@/db/models/Contract";
 import { getGeminiEmbedding } from "@/lib/gemini";
 

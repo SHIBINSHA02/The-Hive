@@ -250,5 +250,3 @@ Signature: {{PARTY_B_SIGNATURE}}
 Date: {{EFFECTIVE_DATE}}
 `,
 } as const;
-
-export type CoreClauseId = keyof typeof coreClauses;

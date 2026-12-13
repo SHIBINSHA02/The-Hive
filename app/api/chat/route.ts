@@ -35,17 +35,22 @@ export async function POST(req: Request) {
         }
         
         // Build the precise access conditions
-        const accessConditions: Record<string, unknown>[] = [
-           { ownerId: clerkId },
+        const otherPartyConditions: Record<string, unknown>[] = [
            { partyB_ClerkId: clerkId }
         ];
         
         if (userEmails.length > 0) {
-           accessConditions.push({ partyB_Email: { $in: userEmails } });
+           otherPartyConditions.push({ partyB_Email: { $in: userEmails } });
         }
         
-        if (clientProfile) accessConditions.push({ client: clientProfile._id });
-        if (contractorProfile) accessConditions.push({ contractor: contractorProfile._id });
+        if (clientProfile) otherPartyConditions.push({ client: clientProfile._id });
+        if (contractorProfile) otherPartyConditions.push({ contractor: contractorProfile._id });
+
+        // Drafts belong to their owner alone, even when the other party's email is already filled in.
+        const accessConditions: Record<string, unknown>[] = [
+           { ownerId: clerkId },
+           { contractStatus: { $ne: "draft" }, $or: otherPartyConditions }
+        ];
 
         const answer = await handleChatLogic(prompt, accessConditions, contractId);
 

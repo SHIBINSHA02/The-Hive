@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     let templateLogic;
     try {
       templateLogic = getContractLogic(contractType);
-    } catch (e) {
+    } catch {
       return NextResponse.json({ error: "Invalid contract type" }, { status: 400 });
     }
 

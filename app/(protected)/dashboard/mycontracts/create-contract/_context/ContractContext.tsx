@@ -189,10 +189,12 @@ export function ContractProvider({
     localStorage.removeItem(storageKey);
     localStorage.removeItem(`${storageKey}_clauses`);
     localStorage.removeItem(`${storageKey}_role`);
-    setFormData(template.coreDefaults({}));
+    // Your own side is filled in again: your email is locked, so it can't be typed back.
+    const role: CreatorRole = userProfile ? 'client' : null;
+    setRole(role);
+    setFormData(fillOwnSide(template.coreDefaults({}), role, userProfile));
     setSelectedClauses([]);
-    setRole((prev) => (prev ? 'client' : null));
-  }, [contractType, template]);
+  }, [contractType, template, userProfile]);
 
   // Memoised, so the builder's pages only re-render when something they show has changed.
   const value = useMemo<ContractContextType>(() => ({

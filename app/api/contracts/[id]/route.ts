@@ -165,11 +165,6 @@ export async function GET(
   return NextResponse.json({ contract: finalContract, finance, role, userRoles });
 }
 
-export async function PUT(req: Request, context: { params: Promise<{ id: string }> }) {
-  // Nothing in the app replaces a whole contract; PUT goes through the same rules as PATCH.
-  return PATCH(req, context);
-}
-
 // Fields the browser may never set: status, turn, approvals, history and links change only through
 // the lifecycle routes (invite, agree, reject, cancel, terminate, request-*, renew).
 const PROTECTED = [

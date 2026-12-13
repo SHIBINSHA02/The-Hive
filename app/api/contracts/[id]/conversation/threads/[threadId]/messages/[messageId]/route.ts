@@ -65,7 +65,7 @@ export async function DELETE(
     }
 
     // 3. Remove message
-    (message as any).remove();
+    message.deleteOne();
     await conversation.save();
 
     const updated = await ContractConversation.findOne({ contractId: canonicalId }).lean().exec();

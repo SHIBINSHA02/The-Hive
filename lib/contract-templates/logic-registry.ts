@@ -8,7 +8,6 @@
 
 import { validatePlaceholders as validateService } from "./service-agreement/validatePlaceholders";
 import { generateContract as generateService } from "./service-agreement/generator";
-import { contractPlaceholders as placeholdersService } from "./service-agreement/placeholders";
 import { aiFillPlaceholders as aiFillService } from "./service-agreement/aiFillPlaceholders";
 
 // Define a generic shape so future contracts (like NDA) don't cause TS errors
@@ -24,9 +23,7 @@ export interface ContractLogicModule {
     selectedOptionalClauses: any;
     isDraft: boolean;
   }) => string;
-  
-  placeholders: Record<string, any>;
-  
+
   aiFill: (client: any, params: {
     userValues: Record<string, string>;
     keysToRefine: string[];
@@ -39,7 +36,6 @@ export const LOGIC_REGISTRY: Record<string, ContractLogicModule> = {
   "service-agreement": {
     validate: validateService as any,
     generate: generateService as any,
-    placeholders: placeholdersService,
     aiFill: aiFillService as any,
   }
 };

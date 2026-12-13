@@ -1,6 +1,4 @@
 // app/api/webhook/clerk/route.ts
-import { Webhook } from "svix";
-import { headers } from "next/headers";
 import { connectDB } from "@/lib/db";
 import User from "@/db/models/User";
 

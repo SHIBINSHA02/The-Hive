@@ -9,7 +9,7 @@
  */
 
 import { contractStructure, ClauseId } from "./structure";
-import { coreClauses, CoreClauseId } from "./clauses/core";
+import { coreClauses } from "./clauses/core";
 import { optionalClauses, OptionalClauseId } from "./clauses/optional";
 import { PlaceholderKey, PlaceholderValueMap } from "./placeholders";
 import { validatePlaceholders } from "./validatePlaceholders";
@@ -166,37 +166,4 @@ export function prepareClause(text: string, values: Record<string, string | unde
     .trim()
     .replace(/^(\d+)\.(?=\s)/gm, () => `${++n}.`);
   return `\n${body}\n`;
-}
-
-/**
- * Utility to find every placeholder mentioned in the text of a specific 
- * selection of clauses. Used to generate form fields dynamically.
- */
-export function getUsedPlaceholders(
-  selectedOptionalClauses: string[] = []
-): PlaceholderKey[] {
-  const placeholderPattern = /\{\{([^}]+)\}\}/g;
-  const foundPlaceholders = new Set<PlaceholderKey>();
-
-  // Scan Core
-  for (const key in coreClauses) {
-    const text = coreClauses[key as CoreClauseId];
-    for (const match of text.matchAll(placeholderPattern)) {
-      if (match[1].startsWith("#") || match[1].startsWith("/") || match[1] === "else") continue;
-      foundPlaceholders.add(match[1] as PlaceholderKey);
-    }
-  }
-
-  // Scan Selected Optional
-  for (const clauseId of selectedOptionalClauses) {
-    if (clauseId in optionalClauses) {
-      const text = optionalClauses[clauseId as OptionalClauseId];
-      for (const match of text.matchAll(placeholderPattern)) {
-      if (match[1].startsWith("#") || match[1].startsWith("/") || match[1] === "else") continue;
-        foundPlaceholders.add(match[1] as PlaceholderKey);
-      }
-    }
-  }
-
-  return Array.from(foundPlaceholders);
 }

@@ -20,17 +20,6 @@
 // TYPE EXPORTS
 // ============================================
 
-export type { 
-  PlaceholderDefinition,
-  PlaceholderKey,
-  PlaceholderValueMap,
-  PlaceholderType 
-} from "./placeholders";
-
-export type { ClauseId } from "./structure";
-export type { CoreClauseId } from "./clauses/core";
-export type { OptionalClauseId } from "./clauses/optional";
-
 /**
  * UPDATED: Export the new input type from generator.ts
  * This ensures the Preview page and API know exactly what 
@@ -43,11 +32,10 @@ export type { GenerateContractInput } from "./generator";
 // ============================================
 
 export { contractPlaceholders } from "./placeholders";
-export { contractStructure } from "./structure";
 export { placeholderAIPermissions } from "./aiPermissions";
 export { coreClauses } from "./clauses/core";
 export { optionalClauses } from "./clauses/optional";
-export { clauseCatalog, catalogEntry } from "./clauseCatalog";
+export { clauseCatalog } from "./clauseCatalog";
 export type { ClauseCatalogEntry } from "./clauseCatalog";
 
 // ============================================
@@ -56,9 +44,7 @@ export type { ClauseCatalogEntry } from "./clauseCatalog";
 
 export { validatePlaceholders } from "./validatePlaceholders";
 export { isFieldActive, isFieldRequired, defaultsFor, coreDefaults, sanitizeValues } from "./fieldRules";
-export { aiFillPlaceholders } from "./aiFillPlaceholders";
-export { generateContract, getUsedPlaceholders } from "./generator";
-export { createGeminiClient } from "./geminiClient";
+export { generateContract } from "./generator";
 
 // ============================================
 // TEMPLATE CONFIGURATION

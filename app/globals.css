@@ -24,7 +24,6 @@ body {
   --color-hv-card: var(--hv-card);
   --color-hv-chip: var(--hv-chip);
   --color-hv-ink: var(--hv-ink);
-  --color-hv-ink-2: var(--hv-ink-2);
   --color-hv-body: var(--hv-body);
   --color-hv-sub: var(--hv-sub);
   --color-hv-muted: var(--hv-muted);
@@ -50,7 +49,6 @@ body {
   --hv-card: #ffffff;
   --hv-chip: #f4f4f5;         /* zinc-100 */
   --hv-ink: #09090b;          /* zinc-950 */
-  --hv-ink-2: #18181b;        /* zinc-900 */
   --hv-body: #3f3f46;         /* zinc-700 */
   --hv-sub: #52525b;          /* zinc-600 */
   --hv-muted: #a1a1aa;        /* zinc-400 */
