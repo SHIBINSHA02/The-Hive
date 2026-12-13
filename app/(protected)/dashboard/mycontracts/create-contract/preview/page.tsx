@@ -35,7 +35,7 @@ const btn = `inline-flex h-10 items-center justify-center gap-2 rounded-full px-
 export default function ReviewPage() {
   const router = useRouter();
   const { showToast } = useToast();
-  const { contractType: type, template, formData, selectedClauses, resetForm, updateField } = useContract();
+  const { contractType: type, template, formData, selectedClauses, creatorRole, resetForm, updateField } = useContract();
   const { missing, steps } = useStepStatus();
   const invalidateContractLists = useInvalidateContractLists();
 
@@ -94,7 +94,7 @@ export default function ReviewPage() {
     try {
       await api("/api/contract/save", {
         method: "POST",
-        body: { contractType: type, formData, selectedClauses },
+        body: { contractType: type, formData, selectedClauses, creatorRole },
         fallback: "Couldn't save the contract.",
       });
       void invalidateContractLists();

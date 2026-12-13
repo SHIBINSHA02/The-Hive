@@ -27,8 +27,9 @@ export interface IContract extends Document {
   startDate: Date;
   deadline: Date;
   progress: number;
-  client: mongoose.Types.ObjectId;
-  contractor: mongoose.Types.ObjectId;
+  /** Linked profiles. Only the creator's side may be set; the other party is known by partyB_Email / partyB_ClerkId. */
+  client?: mongoose.Types.ObjectId;
+  contractor?: mongoose.Types.ObjectId;
   conversationId?: string;
   summary?: string;
   clauses: string[];
@@ -99,8 +100,8 @@ const ContractSchema = new Schema<IContract>(
     startDate: { type: Date, required: true },
     deadline: { type: Date, required: true },
     progress: { type: Number, min: 0, max: 100, default: 0 },
-    client: { type: Schema.Types.ObjectId, ref: "ClientProfile", required: true },
-    contractor: { type: Schema.Types.ObjectId, ref: "ContractProfile", required: true },
+    client: { type: Schema.Types.ObjectId, ref: "ClientProfile" },
+    contractor: { type: Schema.Types.ObjectId, ref: "ContractProfile" },
     conversationId: { type: String },
     summary: { type: String },
     clauses: { type: [String], default: [] },

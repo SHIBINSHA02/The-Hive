@@ -78,14 +78,11 @@ export async function generateUserNotifications(userId: mongoose.Types.ObjectId)
 
   for (const contract of contracts) {
     const contractDeadline = new Date(contract.deadline);
-    const isUserClient = contract.client &&
-      (typeof contract.client === 'object' ? (contract.client as any)._id?.toString() : (contract.client as any).toString()) ===
-      (clientProfile?._id.toString() || '');
-
-    const otherParty = isUserClient ? contract.contractor : contract.client;
-    const otherPartyName = typeof otherParty === 'object'
-      ? ((otherParty as any)?.name || contract.companyName || 'Unknown')
-      : contract.companyName || 'Unknown';
+    // The linked profile that isn't this user's. Either side can be empty (see db/models/Contract.ts).
+    const ownProfileIds = [clientProfile?._id?.toString(), contractorProfile?._id?.toString()];
+    const linkedParties = [contract.client, contract.contractor] as unknown as ({ _id: unknown; name?: string } | null | undefined)[];
+    const otherParty = linkedParties.find((p) => p && !ownProfileIds.includes(String(p._id)));
+    const otherPartyName = otherParty?.name || contract.companyName || 'Unknown';
 
     // Determine if it's actually this user's turn to act
     const isOwner = contract.ownerId === user.clerkId;

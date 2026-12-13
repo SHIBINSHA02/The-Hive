@@ -19,9 +19,6 @@ type FormFieldProps = {
   wide?: boolean;
 };
 
-const PARTY_A_FIELDS = ["PARTY_A_NAME", "PARTY_A_EMAIL", "PARTY_A_SIGNATORY_NAME"];
-const PARTY_B_FIELDS = ["PARTY_B_NAME", "PARTY_B_EMAIL", "PARTY_B_SIGNATORY_NAME"];
-
 export const inputClass =
   "w-full rounded-2xl bg-hv-chip px-4 py-3 text-[15px] text-hv-ink placeholder:text-hv-muted outline-none ring-1 ring-transparent transition-[background-color,box-shadow] hover:ring-hv-line-strong focus:bg-hv-card focus:ring-2 focus:ring-hv-brand disabled:cursor-not-allowed disabled:text-hv-sub disabled:hover:ring-transparent";
 
@@ -41,10 +38,9 @@ export function FormField({ fieldKey, wide }: FormFieldProps) {
   if (!config || !template.isFieldActive(fieldKey, formData, selectedClauses)) return null;
   const required = template.isFieldRequired(fieldKey, formData, selectedClauses);
 
-  // Only the party that was filled from the selected role's profile is locked.
-  let isLocked = false;
-  if (creatorRole === "contractor" && userProfile?.contractorProfile) isLocked = PARTY_B_FIELDS.includes(fieldKey);
-  else if (creatorRole === "client" && userProfile?.clientProfile) isLocked = PARTY_A_FIELDS.includes(fieldKey);
+  // Your own email comes from your account. Names are only prefilled, so you can enter a company instead.
+  const ownEmailField = creatorRole === "contractor" ? "PARTY_B_EMAIL" : creatorRole === "client" ? "PARTY_A_EMAIL" : null;
+  const isLocked = fieldKey === ownEmailField && Boolean(userProfile?.user.email);
 
   const isDisabled = isRefining || isLocked;
   const isLong = config.type === "text";

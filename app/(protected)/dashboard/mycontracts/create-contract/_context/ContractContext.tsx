@@ -18,17 +18,24 @@ type PlaceholderValueMap = Record<string, string>;
 
 type CreatorRole = 'client' | 'contractor' | null;
 
-/** Fills in the creator's own side from their profile. The other party is always entered by hand. */
+/** Fills in the creator's own side from their profile, keeping any name already typed. The other party is always entered by hand. */
 function fillOwnSide(values: Partial<PlaceholderValueMap>, role: CreatorRole, profile: UserProfile | null): Partial<PlaceholderValueMap> {
   const own = role === 'contractor' ? profile?.contractorProfile : role === 'client' ? profile?.clientProfile : null;
   if (!own) return values;
   const side = role === 'contractor' ? 'PARTY_B' : 'PARTY_A';
   return {
     ...values,
-    [`${side}_NAME`]: own.name || values[`${side}_NAME`],
+    [`${side}_NAME`]: values[`${side}_NAME`] || own.name || "",
     [`${side}_EMAIL`]: profile?.user.email || values[`${side}_EMAIL`],
-    [`${side}_SIGNATORY_NAME`]: own.name || values[`${side}_SIGNATORY_NAME`],
+    [`${side}_SIGNATORY_NAME`]: values[`${side}_SIGNATORY_NAME`] || own.name || "",
   };
+}
+
+/** Exchanges everything entered for Party A and Party B, so each person's details follow them when you change sides. */
+function swapSides(values: Partial<PlaceholderValueMap>): Partial<PlaceholderValueMap> {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [key.replace(/PARTY_([AB])(?=_|$)/, (_, s) => `PARTY_${s === "A" ? "B" : "A"}`), value])
+  );
 }
 
 type ContractContextType = {
@@ -121,12 +128,11 @@ export function ContractProvider({
         profile = await queryClient.fetchQuery(meQuery());
         setUserProfile(profile);
 
-        // Determine initial creator role based on available profiles
-        if (profile.contractorProfile) {
-          role = 'contractor';
-        } else if (profile.clientProfile) {
-          role = 'client';
-        }
+        // The role saved with the draft. Older drafts have none: if your email is on Party B, you're the contractor.
+        const savedRole = localStorage.getItem(`${storageKey}_role`);
+        const email = profile.user.email?.toLowerCase();
+        if (savedRole === 'client' || savedRole === 'contractor') role = savedRole;
+        else role = email && initialFormData.PARTY_B_EMAIL?.toLowerCase().trim() === email ? 'contractor' : 'client';
         setRole(role);
       } catch (err) {
         console.error("Failed to fetch user profile for auto-fill", err);
@@ -149,15 +155,16 @@ export function ContractProvider({
       const storageKey = `contract_draft_${contractType}`;
       localStorage.setItem(storageKey, JSON.stringify(formData));
       localStorage.setItem(`${storageKey}_clauses`, JSON.stringify(selectedClauses));
+      if (creatorRole) localStorage.setItem(`${storageKey}_role`, creatorRole);
     }
-  }, [formData, selectedClauses, isInitialized, contractType]);
+  }, [formData, selectedClauses, creatorRole, isInitialized, contractType]);
 
   // --- PERSISTENCE LOGIC END ---
 
   const setCreatorRole = useCallback((role: CreatorRole) => {
     if (role === creatorRole) return;
     setRole(role);
-    setFormData((prev) => fillOwnSide(prev, role, userProfile));
+    setFormData((prev) => fillOwnSide(creatorRole ? swapSides(prev) : prev, role, userProfile));
   }, [creatorRole, userProfile]);
 
   const updateField = useCallback((key: string, value: string) => {
@@ -181,8 +188,10 @@ export function ContractProvider({
     const storageKey = `contract_draft_${contractType}`;
     localStorage.removeItem(storageKey);
     localStorage.removeItem(`${storageKey}_clauses`);
+    localStorage.removeItem(`${storageKey}_role`);
     setFormData(template.coreDefaults({}));
     setSelectedClauses([]);
+    setRole((prev) => (prev ? 'client' : null));
   }, [contractType, template]);
 
   // Memoised, so the builder's pages only re-render when something they show has changed.

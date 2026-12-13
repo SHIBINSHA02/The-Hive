@@ -51,6 +51,7 @@ export default function CreateContractPage() {
   const startFresh = (type: string) => {
     localStorage.removeItem(storageKey(type));
     localStorage.removeItem(`${storageKey(type)}_clauses`);
+    localStorage.removeItem(`${storageKey(type)}_role`);
     open(type);
   };
 

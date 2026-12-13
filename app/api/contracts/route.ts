@@ -5,7 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import { connectDB } from "@/lib/db";
 import User from "@/db/models/User";
 import Contract from "@/db/models/Contract";
-import ClientProfile from "@/db/models/ClientProfile";
+import { ensureProfiles } from "@/lib/profiles";
 import { getUserContracts, toPublicContract } from "@/lib/userContracts";
 
 export async function GET() {
@@ -41,12 +41,7 @@ export async function POST(req: Request) {
     if (!user)
       return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-    const clientProfile = await ClientProfile.findOne({ user: user._id });
-    if (!clientProfile)
-      return NextResponse.json(
-        { error: "Client profile not found" },
-        { status: 404 }
-      );
+    const { clientProfile } = await ensureProfiles(user);
 
     const body = await req.json();
 

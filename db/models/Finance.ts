@@ -26,8 +26,9 @@ export interface IMilestone {
 export interface IFinancial extends Document {
   financialId: string;
   contract: mongoose.Types.ObjectId;
-  client: mongoose.Types.ObjectId;
-  contractor: mongoose.Types.ObjectId;
+  /** Same as on the contract: only one side may be set. */
+  client?: mongoose.Types.ObjectId;
+  contractor?: mongoose.Types.ObjectId;
   totalAmount: number;
   paidAmount: number;
   dueAmount: number;
@@ -105,13 +106,11 @@ const FinancialSchema = new Schema<IFinancial>(
     client: {
       type: Schema.Types.ObjectId,
       ref: "ClientProfile",
-      required: true,
     },
 
     contractor: {
       type: Schema.Types.ObjectId,
       ref: "ContractProfile",
-      required: true,
     },
 
     totalAmount: {
